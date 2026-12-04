@@ -137,6 +137,14 @@ void SchedulerCore::Reset()
     has_latest = false;
 }
 
+void SchedulerCore::ForceRefresh()
+{
+    for(SchedEntry& entry : plan)
+    {
+        entry.has_last = false;
+    }
+}
+
 RGBi SchedulerCore::Scale(const RGBi& rgb) const
 {
     RGBi out;

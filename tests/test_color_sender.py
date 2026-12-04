@@ -156,6 +156,83 @@ class ColorSenderTests(unittest.TestCase):
         self.assertIsNone(sender._frame)
         self.assertEqual(len(sender._plan), 3)
 
+    def test_compensate_led_color_math(self):
+        self.assertEqual(engine.compensate_led_color((255, 255, 255), (1.0, 1.0, 1.0), 100), (255, 255, 255))
+        self.assertEqual(engine.compensate_led_color((255, 255, 255), (0.2, 1.0, 1.0), 100), (255, 51, 51))
+        self.assertEqual(engine.compensate_led_color((255, 0, 255), (0.2, 1.0, 1.0), 100), (255, 0, 51))
+        self.assertEqual(engine.compensate_led_color((255, 255, 0), (0.2, 1.0, 1.0), 100), (255, 51, 0))
+        self.assertEqual(engine.compensate_led_color((0, 255, 255), (0.2, 1.0, 1.0), 100), (0, 255, 255))
+        self.assertEqual(engine.compensate_led_color((30, 200, 200), (0.2, 1.0, 1.0), 100), (150, 200, 200))
+        self.assertEqual(engine.compensate_led_color((255, 255, 255), (0.2, 1.0, 1.0), 200), (255, 26, 26))
+        self.assertEqual(engine.compensate_led_color((255, 255, 255), (0.2, 1.0, 1.0), 50), (255, 102, 102))
+        self.assertEqual(engine.compensate_led_color((0, 0, 0), (0.0, 1.0, 1.0), 100), (0, 0, 0))
+        self.assertEqual(engine.compensate_led_color((255, 255, 255), (0.0, 1.0, 1.0), 100), (255, 255, 255))
+        self.assertEqual(engine.compensate_led_color((255, 0, 255), (0.0, 1.0, 1.0), 100), (255, 0, 255))
+        self.assertEqual(engine.compensate_led_color((255, 255, 0), (0.0, 1.0, 1.0), 100), (255, 255, 0))
+        self.assertEqual(engine.compensate_led_color((0, 180, 220), (0.0, 1.0, 1.0), 100), (0, 180, 220))
+        self.assertEqual(engine.compensate_led_color((255, 0, 0), (0.0, 1.0, 1.0), 100), (255, 255, 255))
+        self.assertEqual(engine.compensate_led_color((100, 0, 0), (0.0, 1.0, 1.0), 100), (100, 100, 100))
+        self.assertEqual(engine.compensate_led_color((255, 128, 0), (0.0, 1.0, 1.0), 100), (255, 255, 127))
+        self.assertEqual(engine.compensate_led_color((255, 0, 80), (0.0, 1.0, 1.0), 100), (255, 175, 255))
+        self.assertEqual(engine.compensate_led_color((255, 0, 0), (0.0, 1.0, 1.0), 50), (255, 128, 128))
+
+    def test_packet_with_per_led_overrides(self):
+        blob = engine.build_update_blob([((7, 3, {1: (255, 51, 51)}), (255, 255, 255))])
+        self.assertEqual(struct.unpack("<4sIII", blob[:16]), (b"ORGB", 7, 1050, 18))
+        self.assertEqual(struct.unpack("<IH", blob[16:22]), (18, 3))
+        self.assertEqual(
+            blob[22:],
+            bytes((255, 255, 255, 0, 255, 51, 51, 0, 255, 255, 255, 0)),
+        )
+
+    def test_keyboard_led_fix_targets_matching_device_and_toggles_live(self):
+        kb = SimpleNamespace(
+            id=3,
+            name="XPG Summoner Gaming Keyboard",
+            leds=[SimpleNamespace(name="Key: Escape"), SimpleNamespace(name="Key: F3")],
+        )
+        mouse = SimpleNamespace(
+            id=2,
+            name="Roccat Burst Pro",
+            leds=[SimpleNamespace(name="Key: F3")],
+        )
+        packets = []
+        client = SimpleNamespace(comms=SimpleNamespace(
+            lock=engine.threading.Lock(), sock=SimpleNamespace(sendall=packets.append)))
+        with patch.object(engine.threading, "Thread"):
+            sender = engine.AsyncColorSender(
+                client, [kb, mouse], 1.0, sync=False,
+                keyboard_led_fix=True, keyboard_led_fix_strength=100,
+                keyboard_led_fix_device="summoner",
+                keyboard_led_calibration={"Key: F3": (0.2, 1.0, 1.0)},
+            )
+        sender._latest = (10.0, (255, 255, 255))
+        sender._tick(10.0)
+        self.assertEqual(len(packets), 1)
+        # First packet is kb (2 LEDs): LED 0 white, LED 1 compensated (255, 51, 51).
+        kb_leds = packets[0][22:30]
+        self.assertEqual(kb_leds, bytes((255, 255, 255, 0, 255, 51, 51, 0)))
+        # Second packet is mouse (1 LED): untouched white despite matching LED name.
+        mouse_leds = packets[0][30 + 22:30 + 26]
+        self.assertEqual(mouse_leds, bytes((255, 255, 255, 0)))
+
+        # Disabling the fix forces an immediate refresh even with the same colour.
+        sender.set_keyboard_led_fix(False)
+        sender._tick(10.5)
+        self.assertEqual(len(packets), 2)
+        self.assertEqual(packets[1][22:30], bytes((255, 255, 255, 0, 255, 255, 255, 0)))
+
+    def test_hid_keyboard_per_led_override_frame(self):
+        kb = engine.XPGSummonerKeyboard.__new__(engine.XPGSummonerKeyboard)
+        reports = []
+        kb._dev = SimpleNamespace(send_feature_report=reports.append, close=lambda: None)
+        kb.set_color(255, 255, 255, led_overrides={25: (255, 31, 31)})
+        self.assertEqual(len(reports), 2)
+        # Slot 25 sits in packet 0 at header(6) + 25*4 = 106..110.
+        self.assertEqual(reports[0][106:110], bytes((engine.DEFAULT_BRIGHTNESS, 255, 31, 31)))
+        # Slot 24 remains full white.
+        self.assertEqual(reports[0][102:106], bytes((engine.DEFAULT_BRIGHTNESS, 255, 255, 255)))
+
 
 if __name__ == "__main__":
     unittest.main()

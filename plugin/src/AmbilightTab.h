@@ -91,6 +91,7 @@ private:
     void                RetranslateUi();
     void                FillMonitors();
     void                UpdateSmoothHint();
+    void                UpdateKeyboardFixControls();
 
     AmbilightPlugin*    plugin;
     bool                loading     = false;
@@ -140,6 +141,11 @@ private:
     QGroupBox*          devices_box;
     QCheckBox*          sync_devices;
     QLabel*             sync_devices_hint;
+    QCheckBox*          keyboard_led_fix;
+    QLabel*             keyboard_led_fix_strength_label;
+    QSlider*            keyboard_led_fix_strength_slider;
+    QSpinBox*           keyboard_led_fix_strength;
+    QLabel*             keyboard_led_fix_hint;
     QLabel*             devices;
 
     QGroupBox*          behaviour_box;

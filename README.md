@@ -36,6 +36,12 @@ MSI ARGB headers are written sequentially; other devices align between them.
 Measurements, remaining hardware limits, and reproduction steps:
 [synchronization report](diagnostics/sync-2026-10-23/REPORT.md).
 
+## Keyboard LED color compensation (optional)
+If individual keys on your keyboard have weakened/dimmed R, G, or B sub-LEDs (causing white, pink, or yellow to shift toward cyan/blue/green), **Compensate dim keyboard LEDs** balances those keys per-LED so their hue matches the rest of the keyboard:
+* Enabled by default with the XPG Summoner dim-red preset (`F3`, `F4`, `4`, `5`, `R`, `T`, `G`, `B`, `I`), scoped to devices whose name contains `"summoner"`.
+* Uncheck **Compensate dim keyboard LEDs** in the UI (or pass `--no-keyboard-led-fix` in CLI) on healthy keyboards.
+* Use the **Compensation strength** (`10–200%`) slider to fine-tune live, or edit `keyboard_led_fix_device` and `keyboard_led_calibration` (`"Key: ...": [r, g, b]`) in `Ambilight.json` / `config.json` for any OpenRGB keyboard (`0.01..0.99` balances a dimmed channel; `0.0` substitutes a dead channel's missing brightness into working channels so keys stay bright even on pure red/orange).
+
 ## Requirements
 * **OS**: Windows 10/11
 * **Python**: 3.10+ ([python.org](https://www.python.org/))
@@ -77,8 +83,9 @@ python Ambilight.pyw --fps 30        # custom capture FPS
 python Ambilight.pyw --monitor 2     # specific monitor
 python Ambilight.pyw --width 1920    # monitor width hint
 python Ambilight.pyw --brightness 70 # cap brightness at 70%
-python Ambilight.pyw --no-sync       # independent device updates
-python Ambilight.pyw --lang ru       # interface language (auto, en, ru)
+python Ambilight.pyw --no-sync          # independent device updates
+python Ambilight.pyw --no-keyboard-led-fix # disable per-key keyboard LED fix
+python Ambilight.pyw --lang ru          # interface language (auto, en, ru)
 python Ambilight.pyw --test          # test colors
 python Ambilight.pyw --list          # list devices
 python Ambilight.pyw --restore       # reset devices to default mode

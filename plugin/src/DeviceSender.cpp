@@ -15,7 +15,7 @@
 namespace ambi
 {
 
-static bool ContainsDirect(const std::string& name)
+static std::string LowerCopy(const std::string& name)
 {
     std::string lowered = name;
 
@@ -24,7 +24,12 @@ static bool ContainsDirect(const std::string& name)
         c = (char)std::tolower((unsigned char)c);
     }
 
-    return lowered.find("direct") != std::string::npos;
+    return lowered;
+}
+
+static bool ContainsDirect(const std::string& name)
+{
+    return LowerCopy(name).find("direct") != std::string::npos;
 }
 
 DeviceSender::DeviceSender()
@@ -62,6 +67,7 @@ void DeviceSender::SetControllers(const std::vector<RGBController*>& controllers
     std::lock_guard<std::mutex> lock(mutex);
 
     core.SetPlan(plan);
+    RebuildCalibrationLocked();
 
     if(running)
     {
@@ -186,6 +192,77 @@ void DeviceSender::SetBrightness(double brightness)
     core.SetBrightness(brightness);
 }
 
+void DeviceSender::SetKeyboardLedFix(const KeyboardLedFixConfig& config)
+{
+    std::lock_guard<std::mutex> lock(mutex);
+
+    if(kb_fix == config)
+    {
+        return;
+    }
+
+    kb_fix = config;
+    RebuildCalibrationLocked();
+    core.ForceRefresh();
+
+    if(running)
+    {
+        wake = true;
+        cv.notify_one();
+    }
+}
+
+void DeviceSender::RebuildCalibrationLocked()
+{
+    led_overrides.clear();
+
+    if(kb_fix.calibration.empty())
+    {
+        return;
+    }
+
+    std::string filter_lower = LowerCopy(kb_fix.device_filter);
+
+    std::unordered_map<std::string, LedChannelGain> lowered_cal;
+
+    for(const auto& kv : kb_fix.calibration)
+    {
+        lowered_cal[LowerCopy(kv.first)] = kv.second;
+    }
+
+    for(const SchedEntry& entry : core.plan)
+    {
+        RGBController* controller = (RGBController*)entry.target;
+
+        if(!controller)
+        {
+            continue;
+        }
+
+        if(!filter_lower.empty() && LowerCopy(controller->name).find(filter_lower) == std::string::npos)
+        {
+            continue;
+        }
+
+        std::vector<LedOverride> list;
+
+        for(size_t led_idx = 0; led_idx < controller->leds.size(); led_idx++)
+        {
+            auto it = lowered_cal.find(LowerCopy(controller->leds[led_idx].name));
+
+            if(it != lowered_cal.end())
+            {
+                list.push_back({ led_idx, it->second });
+            }
+        }
+
+        if(!list.empty())
+        {
+            led_overrides[controller] = std::move(list);
+        }
+    }
+}
+
 std::vector<DeviceInfo> DeviceSender::Devices() const
 {
     std::lock_guard<std::mutex> lock(mutex);
@@ -215,6 +292,25 @@ void DeviceSender::Dispatch(const std::vector<SchedWrite>& writes, std::vector<S
         RGBController* controller = (RGBController*)write.first->target;
 
         controller->SetAllLEDs(ToRGBColor(write.second.r, write.second.g, write.second.b));
+
+        if(kb_fix.enabled)
+        {
+            auto it = led_overrides.find(controller);
+
+            if(it != led_overrides.end())
+            {
+                for(const LedOverride& ov : it->second)
+                {
+                    if(ov.index < controller->colors.size())
+                    {
+                        RGBi adj = CompensateLedColor(write.second, ov.gain, kb_fix.strength);
+
+                        controller->colors[ov.index] = ToRGBColor(adj.r, adj.g, adj.b);
+                    }
+                }
+            }
+        }
+
         controller->UpdateLEDs();
 
         sent.push_back(write.first);

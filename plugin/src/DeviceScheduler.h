@@ -102,6 +102,7 @@ public:
     void    SetPlan(const std::vector<SchedEntry>& entries);
     void    ResetSchedule();
     void    Reset();
+    void    ForceRefresh();
     void    SetDispatch(SchedDispatch fn) { dispatch = fn; }
 
     void    SetSync(bool enabled) { sync = enabled; }

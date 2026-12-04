@@ -24,6 +24,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QIcon>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QMenu>
@@ -172,6 +173,50 @@ static void FromJson(const QJsonObject& o, AmbilightSettings& s)
     s.gamma                  = JsonBool(o, "gamma", d.gamma);
     s.hdr                    = JsonBool(o, "hdr", d.hdr);
     s.sync_devices           = JsonBool(o, "sync_devices", d.sync_devices);
+    s.keyboard_led_fix       = JsonBool(o, "keyboard_led_fix", d.keyboard_led_fix);
+    s.keyboard_led_fix_strength = JsonInt(o, "keyboard_led_fix_strength", d.keyboard_led_fix_strength);
+    s.keyboard_led_fix_device   = JsonString(o, "keyboard_led_fix_device", d.keyboard_led_fix_device);
+
+    if(o.contains("keyboard_led_calibration") && o.value("keyboard_led_calibration").isObject())
+    {
+        QJsonObject               cal_obj = o.value("keyboard_led_calibration").toObject();
+        KeyboardLedCalibrationMap parsed;
+
+        for(auto it = cal_obj.begin(); it != cal_obj.end(); ++it)
+        {
+            LedChannelGain gain;
+            QJsonValue     v = it.value();
+
+            if(v.isArray())
+            {
+                QJsonArray arr = v.toArray();
+                if(arr.size() >= 1 && arr[0].isDouble()) gain.r = arr[0].toDouble();
+                if(arr.size() >= 2 && arr[1].isDouble()) gain.g = arr[1].toDouble();
+                if(arr.size() >= 3 && arr[2].isDouble()) gain.b = arr[2].toDouble();
+                parsed[it.key().toStdString()] = gain;
+            }
+            else if(v.isObject())
+            {
+                QJsonObject obj = v.toObject();
+                if(obj.value("r").isDouble()) gain.r = obj.value("r").toDouble();
+                if(obj.value("g").isDouble()) gain.g = obj.value("g").toDouble();
+                if(obj.value("b").isDouble()) gain.b = obj.value("b").toDouble();
+                parsed[it.key().toStdString()] = gain;
+            }
+            else if(v.isDouble())
+            {
+                gain.r = v.toDouble();
+                parsed[it.key().toStdString()] = gain;
+            }
+        }
+
+        s.keyboard_led_calibration = std::move(parsed);
+    }
+    else
+    {
+        s.keyboard_led_calibration = d.keyboard_led_calibration;
+    }
+
     s.display_sync           = JsonBool(o, "display_sync", d.display_sync);
     s.audio                  = JsonBool(o, "audio", d.audio);
     s.hotkey                 = JsonString(o, "hotkey", d.hotkey);
@@ -204,8 +249,23 @@ static QJsonObject ToJson(const AmbilightSettings& s)
     o["saturation"]             = s.saturation;
     o["gamma"]                  = s.gamma;
     o["hdr"]                    = s.hdr;
-    o["sync_devices"]           = s.sync_devices;
-    o["display_sync"]           = s.display_sync;
+    o["sync_devices"]              = s.sync_devices;
+    o["keyboard_led_fix"]          = s.keyboard_led_fix;
+    o["keyboard_led_fix_strength"] = s.keyboard_led_fix_strength;
+    o["keyboard_led_fix_device"]   = QString::fromStdString(s.keyboard_led_fix_device);
+
+    QJsonObject cal_obj;
+    for(const auto& kv : s.keyboard_led_calibration)
+    {
+        QJsonArray arr;
+        arr.append(std::round(kv.second.r * 10000.0) / 10000.0);
+        arr.append(std::round(kv.second.g * 10000.0) / 10000.0);
+        arr.append(std::round(kv.second.b * 10000.0) / 10000.0);
+        cal_obj[QString::fromStdString(kv.first)] = arr;
+    }
+    o["keyboard_led_calibration"]  = cal_obj;
+
+    o["display_sync"]              = s.display_sync;
     o["audio"]                  = s.audio;
     o["hotkey"]                 = QString::fromStdString(s.hotkey);
     o["start_on_launch"]        = s.start_on_launch;

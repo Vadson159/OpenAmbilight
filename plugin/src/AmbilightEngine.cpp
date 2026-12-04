@@ -94,6 +94,18 @@ static RGBd ToDouble(const RGBi& c)
     return d;
 }
 
+static KeyboardLedFixConfig MakeKeyboardLedFix(const AmbilightSettings& s)
+{
+    KeyboardLedFixConfig cfg;
+
+    cfg.enabled       = s.keyboard_led_fix;
+    cfg.strength      = s.keyboard_led_fix_strength;
+    cfg.device_filter = s.keyboard_led_fix_device;
+    cfg.calibration   = s.keyboard_led_calibration;
+
+    return cfg;
+}
+
 AmbilightEngine::AmbilightEngine(SettingsStore* settings_store, DeviceSender* device_sender, DisplayPowerWatcher* power_watcher)
     : settings(settings_store), sender(device_sender), power(power_watcher)
 {
@@ -221,6 +233,7 @@ void AmbilightEngine::Run()
     {
         double applied_br = std::max(1, std::min(100, s.brightness)) / 100.0;
 
+        sender->SetKeyboardLedFix(MakeKeyboardLedFix(s));
         sender->Start(s.sync_devices, applied_br);
 
         std::unique_ptr<ScreenGrabber> grabber;
@@ -313,6 +326,7 @@ void AmbilightEngine::Run()
             {
                 version = latest_version;
                 s       = settings->Get();
+                sender->SetKeyboardLedFix(MakeKeyboardLedFix(s));
             }
 
             if(s.fps > 0 && (double)s.fps != current_fps)

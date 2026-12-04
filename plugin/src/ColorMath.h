@@ -43,6 +43,42 @@ inline bool operator==(const RGBi& a, const RGBi& b) { return a.r == b.r && a.g 
 inline bool operator!=(const RGBi& a, const RGBi& b) { return !(a == b); }
 
 /*---------------------------------------------------------*\
+| Per-channel physical output efficiency of a degraded LED  |
+| (1.0 = healthy, 0.2 = emits 20% of normal, 0.0 = dead).   |
+\*---------------------------------------------------------*/
+struct LedChannelGain
+{
+    double r = 1.0;
+    double g = 1.0;
+    double b = 1.0;
+};
+
+inline bool operator==(const LedChannelGain& a, const LedChannelGain& b)
+{
+    return a.r == b.r && a.g == b.g && a.b == b.b;
+}
+
+inline bool operator!=(const LedChannelGain& a, const LedChannelGain& b)
+{
+    return !(a == b);
+}
+
+/*---------------------------------------------------------*\
+| Compensate a target RGB colour for a degraded LED:        |
+| * Weak channel (0 < gain < 1): boosts weak channels while |
+|   headroom remains, and scales all channels uniformly     |
+|   once a weak channel saturates at 255 so the perceived   |
+|   hue stays accurate.                                     |
+| * Dead channel (gain == 0): keeps the key bright on every |
+|   colour by substituting any brightness lost to the dead  |
+|   channel (e.g. on pure red, orange or crimson) into the  |
+|   working channels so keys never go dark or dim.          |
+| `strength` (10..200, default 100%) scales both weak-LED   |
+| colour balance and dead-channel brightness substitution.  |
+\*---------------------------------------------------------*/
+RGBi CompensateLedColor(const RGBi& rgb, const LedChannelGain& gain, int strength = 100);
+
+/*---------------------------------------------------------*\
 | A colour that may be fractional ("Average" yields floats) |
 \*---------------------------------------------------------*/
 struct RGBd

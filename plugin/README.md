@@ -45,6 +45,7 @@ old Python app must not be.
   that failed to open; the schedule fires once per day (a manual stop right
   after the start time is no longer undone two minutes later).
 - The direct-HID keyboard fallback is gone: OpenRGB drives the XPG Summoner.
+- Optional per-key **Compensate dim keyboard LEDs** fix under **Devices** (on by default for `"summoner"`, with a live `10–200%` strength slider and editable `keyboard_led_calibration` map in `Ambilight.json`).
 
 ## Files
 

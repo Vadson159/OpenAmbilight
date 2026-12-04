@@ -12,6 +12,7 @@
 #include <atomic>
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <mutex>
 #include <string>
 
@@ -19,6 +20,14 @@
 
 namespace ambi
 {
+
+typedef std::map<std::string, LedChannelGain> KeyboardLedCalibrationMap;
+
+KeyboardLedCalibrationMap DefaultKeyboardLedCalibration();
+
+constexpr int KEYBOARD_LED_FIX_STRENGTH_MIN     = 10;
+constexpr int KEYBOARD_LED_FIX_STRENGTH_MAX     = 200;
+constexpr int KEYBOARD_LED_FIX_STRENGTH_DEFAULT = 100;
 
 enum class UiLanguage
 {
@@ -58,8 +67,12 @@ struct AmbilightSettings
     /*-----------------------------------------------------*\
     | Devices and behaviour                                 |
     \*-----------------------------------------------------*/
-    bool         sync_devices           = true;
-    bool         display_sync           = true;
+    bool                        sync_devices                = true;
+    bool                        keyboard_led_fix            = true;
+    int                         keyboard_led_fix_strength   = KEYBOARD_LED_FIX_STRENGTH_DEFAULT;
+    std::string                 keyboard_led_fix_device     = "summoner";
+    KeyboardLedCalibrationMap   keyboard_led_calibration    = DefaultKeyboardLedCalibration();
+    bool                        display_sync                = true;
     bool         audio                  = false;
     std::string  hotkey                 = "ctrl+alt+a";
     bool         start_on_launch        = true;

@@ -20,9 +20,11 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <unordered_map>
 #include <vector>
 
 #include "DeviceScheduler.h"
+#include "Settings.h"
 
 class RGBController;
 
@@ -34,6 +36,24 @@ struct DeviceInfo
     std::string name;
     double      latency_ms;
     double      busy_ms;
+};
+
+struct KeyboardLedFixConfig
+{
+    bool                        enabled       = true;
+    int                         strength      = KEYBOARD_LED_FIX_STRENGTH_DEFAULT;
+    std::string                 device_filter = "summoner";
+    KeyboardLedCalibrationMap   calibration   = DefaultKeyboardLedCalibration();
+
+    bool operator==(const KeyboardLedFixConfig& o) const
+    {
+        return enabled == o.enabled
+            && strength == o.strength
+            && device_filter == o.device_filter
+            && calibration == o.calibration;
+    }
+
+    bool operator!=(const KeyboardLedFixConfig& o) const { return !(*this == o); }
 };
 
 class DeviceSender
@@ -62,20 +82,31 @@ public:
     void                    Send(const RGBi& rgb);
     void                    SetSync(bool sync);
     void                    SetBrightness(double brightness);
+    void                    SetKeyboardLedFix(const KeyboardLedFixConfig& config);
 
     std::vector<DeviceInfo> Devices() const;
     size_t                  DeviceCount() const;
 
 private:
+    struct LedOverride
+    {
+        size_t         index;
+        LedChannelGain gain;
+    };
+
     void                    Run();
     void                    Dispatch(const std::vector<SchedWrite>& writes, std::vector<SchedEntry*>& sent);
     int                     EnsureDirectModeLocked();
+    void                    RebuildCalibrationLocked();
 
     mutable std::mutex      mutex;
     std::condition_variable cv;
     bool                    wake        = false;
     bool                    stopping    = false;
     bool                    running     = false;
+
+    KeyboardLedFixConfig    kb_fix;
+    std::unordered_map<RGBController*, std::vector<LedOverride>> led_overrides;
 
     SchedulerCore           core;
     std::thread             worker;

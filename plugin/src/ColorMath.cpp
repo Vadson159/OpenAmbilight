@@ -549,4 +549,115 @@ void LoopRest(int idle_streak, double interval, double elapsed, bool still, doub
     }
 }
 
+static double EffectiveChannelGain(double gain, int strength)
+{
+    double clamped = std::max(0.0, std::min(1.0, gain));
+
+    if(clamped >= 0.9999)
+    {
+        return 1.0;
+    }
+
+    if(clamped <= 0.0)
+    {
+        return 0.0;
+    }
+
+    double factor = std::max(10, std::min(200, strength)) / 100.0;
+
+    return std::max(0.01, std::min(1.0, clamped / factor));
+}
+
+RGBi CompensateLedColor(const RGBi& rgb, const LedChannelGain& gain, int strength)
+{
+    double er = EffectiveChannelGain(gain.r, strength);
+    double eg = EffectiveChannelGain(gain.g, strength);
+    double eb = EffectiveChannelGain(gain.b, strength);
+
+    if(er >= 0.9999 && eg >= 0.9999 && eb >= 0.9999)
+    {
+        return rgb;
+    }
+
+    int max_c = std::max(std::max(rgb.r, rgb.g), rgb.b);
+
+    if(max_c <= 0)
+    {
+        return RGBi{ 0, 0, 0 };
+    }
+
+    bool dead_r = (er <= 0.0);
+    bool dead_g = (eg <= 0.0);
+    bool dead_b = (eb <= 0.0);
+
+    if(dead_r || dead_g || dead_b)
+    {
+        int dead_max  = std::max(dead_r ? rgb.r : 0, std::max(dead_g ? rgb.g : 0, dead_b ? rgb.b : 0));
+        int alive_max = std::max(dead_r ? 0 : rgb.r, std::max(dead_g ? 0 : rgb.g, dead_b ? 0 : rgb.b));
+
+        /*-------------------------------------------------*\
+        | Brightness-preserving substitution: when the dead |
+        | channel carries more brightness than the working  |
+        | channels (e.g. red/orange/crimson with dead red), |
+        | add the brightness deficit into every working     |
+        | channel so the key never turns off or goes dim.   |
+        | When working channels are already bright (white,  |
+        | yellow, magenta, green, blue, cyan), keep them at |
+        | full brightness untouched (still compensating any |
+        | other degraded alive channel if present).         |
+        \*-------------------------------------------------*/
+        double factor  = std::max(10, std::min(200, strength)) / 100.0;
+        double deficit = (dead_max > alive_max) ? ((double)(dead_max - alive_max) * factor) : 0.0;
+
+        double nr = dead_r ? (double)rgb.r : std::min(255.0, (double)rgb.r + deficit);
+        double ng = dead_g ? (double)rgb.g : std::min(255.0, (double)rgb.g + deficit);
+        double nb = dead_b ? (double)rgb.b : std::min(255.0, (double)rgb.b + deficit);
+
+        if(!dead_r && nr > 0.0) nr /= er;
+        if(!dead_g && ng > 0.0) ng /= eg;
+        if(!dead_b && nb > 0.0) nb /= eb;
+
+        double peak = std::max(std::max(nr, ng), nb);
+
+        if(peak > 255.0)
+        {
+            double scale = 255.0 / peak;
+
+            nr *= scale;
+            ng *= scale;
+            nb *= scale;
+        }
+
+        RGBi out;
+
+        out.r = std::max(0, std::min(255, (int)std::floor(nr + 0.5)));
+        out.g = std::max(0, std::min(255, (int)std::floor(ng + 0.5)));
+        out.b = std::max(0, std::min(255, (int)std::floor(nb + 0.5)));
+
+        return out;
+    }
+
+    double nr   = (rgb.r > 0) ? ((double)rgb.r / er) : 0.0;
+    double ng   = (rgb.g > 0) ? ((double)rgb.g / eg) : 0.0;
+    double nb   = (rgb.b > 0) ? ((double)rgb.b / eb) : 0.0;
+    double peak = std::max(std::max(nr, ng), nb);
+
+    if(peak > 255.0)
+    {
+        double scale = 255.0 / peak;
+
+        nr *= scale;
+        ng *= scale;
+        nb *= scale;
+    }
+
+    RGBi out;
+
+    out.r = std::max(0, std::min(255, (int)std::floor(nr + 0.5)));
+    out.g = std::max(0, std::min(255, (int)std::floor(ng + 0.5)));
+    out.b = std::max(0, std::min(255, (int)std::floor(nb + 0.5)));
+
+    return out;
+}
+
 }

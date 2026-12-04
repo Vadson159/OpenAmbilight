@@ -103,6 +103,9 @@ _UI_STRINGS = {
         "sync_hint": "Shows the same frames on all devices and compensates their delay. Update rate follows the slowest device (~3.6 FPS here). Separate motherboard headers may still differ. Default: on.",
         "display_sync_cb": "Turn off with display (Windows)",
         "display_sync_hint": "Disables Ambilight when the monitor goes to sleep or PC is locked.",
+        "kb_led_fix_cb": "Compensate dim keyboard LEDs",
+        "kb_led_fix_strength_label": "Compensation strength (10–200%)",
+        "kb_led_fix_hint": "Compensates degraded per-key keyboard LEDs (default: XPG Summoner — balances dim red on I and substitutes missing red on F3, F4, 4, 5, R, T, G, B into working channels so keys stay bright; editable in config.json). Default: on.",
         "edges_cb": "Edge Only",
         "edges_hint": "Analyzes only the outer 15% of the screen. Gives accurate Ambilight effect at the edges.",
         "bars_cb": "Skip Black Bars",
@@ -203,6 +206,9 @@ _UI_STRINGS = {
         "sync_hint": "Все устройства показывают одни и те же кадры с поправкой на задержку каждого. Частота обновления — по самому медленному (~3,6 FPS здесь). Разные разъёмы материнской платы могут немного расходиться. По умолчанию: вкл.",
         "display_sync_cb": "Выключать вместе с дисплеем (Windows)",
         "display_sync_hint": "Выключает подсветку, когда монитор спит или ПК заблокирован.",
+        "kb_led_fix_cb": "Компенсация тусклых диодов клавиатуры",
+        "kb_led_fix_strength_label": "Сила компенсации (10–200%)",
+        "kb_led_fix_hint": "Компенсирует проблемные диоды клавиатуры (по умолчанию для XPG Summoner: выравнивает тусклый красный на I и замещает пропавший красный на F3, F4, 4, 5, R, T, G, B рабочими каналами, чтобы клавиши всегда светились ярко; настраивается в config.json). По умолчанию: вкл.",
         "edges_cb": "Только края",
         "edges_hint": "Анализирует только внешние 15% экрана. Точный эффект Ambilight по краям.",
         "bars_cb": "Пропускать чёрные полосы",
@@ -426,11 +432,22 @@ class XPGSummonerKeyboard:
         if self._dev:
             self._feature(bytes([0x07, 0xEA, 0x00, 0x00]))
 
-    def set_color(self, r, g, b, brightness=DEFAULT_BRIGHTNESS):
-        """Set every key to a single RGB color. Silently no-ops if unavailable."""
+    def set_color(self, r, g, b, brightness=DEFAULT_BRIGHTNESS, led_overrides=None):
+        """Set every key to a single RGB color, with optional per-LED overrides. Silently no-ops if unavailable."""
         if not self._dev:
             return
-        frame = bytes((brightness, r & 0xFF, g & 0xFF, b & 0xFF)) * LED_COUNT
+        if led_overrides:
+            frame = bytearray(bytes((brightness, r & 0xFF, g & 0xFF, b & 0xFF)) * LED_COUNT)
+            for real_idx, (ar, ag, ab) in led_overrides.items():
+                if 0 <= real_idx < LED_COUNT:
+                    off = real_idx * 4
+                    frame[off] = brightness
+                    frame[off + 1] = ar & 0xFF
+                    frame[off + 2] = ag & 0xFF
+                    frame[off + 3] = ab & 0xFF
+            frame = bytes(frame)
+        else:
+            frame = bytes((brightness, r & 0xFF, g & 0xFF, b & 0xFF)) * LED_COUNT
         try:
             self._feature(bytes([0x07, 0xA3, 0x08, 0x00, 0x00, 0x00]) + frame[0:256])
             self._feature(bytes([0x07, 0xA3, 0x08, 0x00, 0x01, 0x00]) + frame[256:504])
@@ -1366,20 +1383,187 @@ def device_timing_ms(dev):
     return latency, latency
 
 
-def build_update_blob(items):
-    """Pack one solid-colour UPDATELEDS packet per device into a single buffer.
+# Per-key LED degradation compensation (optional; enabled by default for the
+# XPG Summoner dim-red keys measured on this machine, editable in config.json).
+KEYBOARD_LED_FIX_STRENGTH_MIN = 10
+KEYBOARD_LED_FIX_STRENGTH_MAX = 200
+DEFAULT_KEYBOARD_LED_FIX = True
+DEFAULT_KEYBOARD_LED_FIX_STRENGTH = 100
+DEFAULT_KEYBOARD_LED_FIX_DEVICE = "summoner"
 
-    `items` is [((device_id, led_count), (r, g, b)), ...] -- one entry per
-    device, each with its own colour. Colours go
-    out as RGBx to match RGBColor.pack(), and the body repeats its own length
-    because the SDK reads that field before the LED array.
+DEFAULT_KEYBOARD_LED_CALIBRATION = {
+    "Key: F3": (0.0,  1.0, 1.0),
+    "Key: F4": (0.0,  1.0, 1.0),
+    "Key: 4":  (0.0,  1.0, 1.0),
+    "Key: 5":  (0.0,  1.0, 1.0),
+    "Key: R":  (0.0,  1.0, 1.0),
+    "Key: T":  (0.0,  1.0, 1.0),
+    "Key: G":  (0.0,  1.0, 1.0),
+    "Key: B":  (0.0,  1.0, 1.0),
+    "Key: I":  (0.55, 1.0, 1.0),
+}
+
+# Hardware frame slot (0..125) for each OpenRGB key name on XPG Summoner,
+# matching RGBController_XPGSummoner.cpp (used by the direct-HID fallback).
+XPG_SUMMONER_KEY_REAL_INDEX = {
+    "Key: Escape": 11, "Key: F1": 22, "Key: F2": 30, "Key: F3": 25, "Key: F4": 27,
+    "Key: F5": 7, "Key: F6": 51, "Key: F7": 57, "Key: F8": 62, "Key: F9": 86,
+    "Key: F10": 87, "Key: F11": 83, "Key: F12": 85, "Key: Print Screen": 79,
+    "Key: Scroll Lock": 72, "Key: Pause/Break": 0,
+    "Key: `": 14, "Key: 1": 15, "Key: 2": 23, "Key: 3": 31, "Key: 4": 39,
+    "Key: 5": 38, "Key: 6": 46, "Key: 7": 47, "Key: 8": 55, "Key: 9": 63,
+    "Key: 0": 71, "Key: -": 70, "Key: =": 54, "Key: Backspace": 81,
+    "Key: Insert": 102, "Key: Home": 118, "Key: Page Up": 110,
+    "Key: Num Lock": 92, "Key: Number Pad /": 100, "Key: Number Pad *": 108,
+    "Key: Number Pad -": 109,
+    "Key: Tab": 9, "Key: Q": 8, "Key: W": 16, "Key: E": 24, "Key: R": 32,
+    "Key: T": 33, "Key: Y": 41, "Key: U": 40, "Key: I": 48, "Key: O": 56,
+    "Key: P": 64, "Key: [": 65, "Key: ]": 49, "Key: \\ (ANSI)": 82,
+    "Key: Delete": 94, "Key: End": 119, "Key: Page Down": 111,
+    "Key: Number Pad 7": 88, "Key: Number Pad 8": 96, "Key: Number Pad 9": 104,
+    "Key: Number Pad +": 112,
+    "Key: Caps Lock": 17, "Key: A": 10, "Key: S": 18, "Key: D": 26, "Key: F": 34,
+    "Key: G": 35, "Key: H": 43, "Key: J": 42, "Key: K": 50, "Key: L": 58,
+    "Key: ;": 66, "Key: '": 67, "Key: Enter (ISO)": 84,
+    "Key: Number Pad 4": 89, "Key: Number Pad 5": 97, "Key: Number Pad 6": 105,
+    "Key: Left Shift": 121, "Key: Z": 12, "Key: X": 20, "Key: C": 28,
+    "Key: V": 36, "Key: B": 37, "Key: N": 45, "Key: M": 44, "Key: ,": 52,
+    "Key: .": 60, "Key: /": 69, "Key: Right Shift": 122, "Key: Up Arrow": 115,
+    "Key: Number Pad 1": 90, "Key: Number Pad 2": 98, "Key: Number Pad 3": 106,
+    "Key: Number Pad Enter": 114,
+    "Key: Left Control": 6, "Key: Left Windows": 124, "Key: Left Alt": 75,
+    "Key: Space": 91, "Key: Right Alt": 77, "Key: Right Fn": 125,
+    "Key: Menu": 61, "Key: Right Control": 4, "Key: Left Arrow": 117,
+    "Key: Down Arrow": 93, "Key: Right Arrow": 101,
+    "Key: Number Pad 0": 99, "Key: Number Pad .": 107,
+}
+
+
+def normalize_keyboard_led_calibration(raw):
+    """Parse a per-key calibration dict into {led_name: (r, g, b)} with values in [0.0, 1.0]."""
+    if raw is None or not isinstance(raw, dict):
+        return dict(DEFAULT_KEYBOARD_LED_CALIBRATION)
+    out = {}
+    for key, val in raw.items():
+        if not isinstance(key, str):
+            continue
+        r, g, b = 1.0, 1.0, 1.0
+        if isinstance(val, (list, tuple)):
+            try:
+                if len(val) >= 1: r = float(val[0])
+                if len(val) >= 2: g = float(val[1])
+                if len(val) >= 3: b = float(val[2])
+            except (TypeError, ValueError):
+                continue
+        elif isinstance(val, dict):
+            try:
+                if "r" in val: r = float(val["r"])
+                if "g" in val: g = float(val["g"])
+                if "b" in val: b = float(val["b"])
+            except (TypeError, ValueError):
+                continue
+        elif isinstance(val, (int, float)) and not isinstance(val, bool):
+            r = float(val)
+        else:
+            continue
+        out[key] = (
+            max(0.0, min(1.0, r)),
+            max(0.0, min(1.0, g)),
+            max(0.0, min(1.0, b)),
+        )
+    return out
+
+
+def _effective_channel_gain(gain, strength):
+    clamped = max(0.0, min(1.0, float(gain)))
+    if clamped >= 0.9999:
+        return 1.0
+    if clamped <= 0.0:
+        return 0.0
+    factor = max(KEYBOARD_LED_FIX_STRENGTH_MIN, min(KEYBOARD_LED_FIX_STRENGTH_MAX, int(strength))) / 100.0
+    return max(0.01, min(1.0, clamped / factor))
+
+
+def compensate_led_color(rgb, gain, strength=DEFAULT_KEYBOARD_LED_FIX_STRENGTH):
+    """Compensate a target (r, g, b) colour for a degraded or dead LED (matches plugin ColorMath)."""
+    r, g, b = int(rgb[0]), int(rgb[1]), int(rgb[2])
+    er = _effective_channel_gain(gain[0], strength)
+    eg = _effective_channel_gain(gain[1], strength)
+    eb = _effective_channel_gain(gain[2], strength)
+    if er >= 0.9999 and eg >= 0.9999 and eb >= 0.9999:
+        return (r, g, b)
+    max_c = max(r, g, b)
+    if max_c <= 0:
+        return (0, 0, 0)
+    dead_r, dead_g, dead_b = (er <= 0.0), (eg <= 0.0), (eb <= 0.0)
+    if dead_r or dead_g or dead_b:
+        dead_max = max(r if dead_r else 0, g if dead_g else 0, b if dead_b else 0)
+        alive_max = max(0 if dead_r else r, 0 if dead_g else g, 0 if dead_b else b)
+        factor = max(KEYBOARD_LED_FIX_STRENGTH_MIN, min(KEYBOARD_LED_FIX_STRENGTH_MAX, int(strength))) / 100.0
+        deficit = (dead_max - alive_max) * factor if dead_max > alive_max else 0.0
+        nr = float(r) if dead_r else min(255.0, r + deficit)
+        ng = float(g) if dead_g else min(255.0, g + deficit)
+        nb = float(b) if dead_b else min(255.0, b + deficit)
+        if not dead_r and nr > 0.0: nr /= er
+        if not dead_g and ng > 0.0: ng /= eg
+        if not dead_b and nb > 0.0: nb /= eb
+        peak = max(nr, ng, nb)
+        if peak > 255.0:
+            scale = 255.0 / peak
+            nr *= scale
+            ng *= scale
+            nb *= scale
+        return (
+            max(0, min(255, int(math.floor(nr + 0.5)))),
+            max(0, min(255, int(math.floor(ng + 0.5)))),
+            max(0, min(255, int(math.floor(nb + 0.5)))),
+        )
+    nr = (r / er) if r > 0 else 0.0
+    ng = (g / eg) if g > 0 else 0.0
+    nb = (b / eb) if b > 0 else 0.0
+    peak = max(nr, ng, nb)
+    if peak > 255.0:
+        scale = 255.0 / peak
+        nr *= scale
+        ng *= scale
+        nb *= scale
+    return (
+        max(0, min(255, int(math.floor(nr + 0.5)))),
+        max(0, min(255, int(math.floor(ng + 0.5)))),
+        max(0, min(255, int(math.floor(nb + 0.5)))),
+    )
+
+
+def build_update_blob(items):
+    """Pack one UPDATELEDS packet per device into a single buffer.
+
+    `items` is [((device_id, led_count[, overrides]), (r, g, b)), ...] -- one
+    entry per device, each with its base colour and optional per-LED overrides
+    mapping `{led_idx: (r, g, b)}`. Colours go out as RGBx to match
+    RGBColor.pack(), and the body repeats its own length because the SDK reads
+    that field before the LED array.
     """
     out = []
-    for (dev_id, n), (r, g, b) in items:
+    for spec, (r, g, b) in items:
+        if len(spec) >= 3:
+            dev_id, n, overrides = spec[0], spec[1], spec[2]
+        else:
+            dev_id, n = spec[0], spec[1]
+            overrides = None
         size = _ORGB_BODY_HEAD.size + 4 * n
         out.append(_ORGB_HEADER.pack(b"ORGB", dev_id, ORGB_UPDATE_LEDS, size))
         out.append(_ORGB_BODY_HEAD.pack(size, n))
-        out.append(bytes((r, g, b, 0)) * n)
+        if overrides:
+            buf = bytearray(bytes((r, g, b, 0)) * n)
+            for idx, (ar, ag, ab) in overrides.items():
+                if 0 <= idx < n:
+                    off = idx * 4
+                    buf[off] = ar & 0xFF
+                    buf[off + 1] = ag & 0xFF
+                    buf[off + 2] = ab & 0xFF
+            out.append(bytes(buf))
+        else:
+            out.append(bytes((r, g, b, 0)) * n)
     return b"".join(out)
 
 
@@ -1411,12 +1595,23 @@ class AsyncColorSender:
       Hardware timing jitter and sequential zones still limit alignment.
     """
 
-    def __init__(self, client, devices, brightness, keyboard=None, sync=True):
+    def __init__(self, client, devices, brightness, keyboard=None, sync=True,
+                 keyboard_led_fix=DEFAULT_KEYBOARD_LED_FIX,
+                 keyboard_led_fix_strength=DEFAULT_KEYBOARD_LED_FIX_STRENGTH,
+                 keyboard_led_fix_device=DEFAULT_KEYBOARD_LED_FIX_DEVICE,
+                 keyboard_led_calibration=None):
         self._client = client
         self._devices = list(devices)
         self._br = brightness
         self._keyboard = keyboard
         self._sync = bool(sync)
+        self._kb_fix = bool(keyboard_led_fix)
+        self._kb_fix_strength = max(
+            KEYBOARD_LED_FIX_STRENGTH_MIN,
+            min(KEYBOARD_LED_FIX_STRENGTH_MAX, int(keyboard_led_fix_strength)),
+        )
+        self._kb_fix_device = str(keyboard_led_fix_device if keyboard_led_fix_device is not None else DEFAULT_KEYBOARD_LED_FIX_DEVICE)
+        self._kb_cal = normalize_keyboard_led_calibration(keyboard_led_calibration)
 
         self._plan = []
         for dev in self._devices:
@@ -1425,6 +1620,7 @@ class AsyncColorSender:
         if keyboard is not None and keyboard.available:
             # The direct-HID fallback path: same keyboard, same cost.
             self._plan.append(self._entry(None, None, device_latency_ms("summoner")))
+        self._rebuild_calibration()
 
         self._slowest = max([e["lat"] for e in self._plan], default=0.0)
         self._frame_period = max([e["period"] for e in self._plan], default=0.0)
@@ -1443,7 +1639,71 @@ class AsyncColorSender:
         busy = (latency_ms if busy_ms is None else busy_ms) / 1000.0
         return {"dev": dev, "spec": spec, "lat": lat,
                 "period": busy * DEVICE_PACE, "next": 0.0,
-                "last_rgb": None, "last_t": 0.0}
+                "last_rgb": None, "last_t": 0.0, "cal_leds": []}
+
+    def _rebuild_calibration(self):
+        filt = self._kb_fix_device.lower()
+        cal_lower = {k.lower(): v for k, v in self._kb_cal.items()}
+        real_lower = {k.lower(): idx for k, idx in XPG_SUMMONER_KEY_REAL_INDEX.items()}
+        for entry in self._plan:
+            if not cal_lower:
+                entry["cal_leds"] = []
+                continue
+            dev = entry["dev"]
+            if dev is not None:
+                name = (getattr(dev, "name", "") or "").lower()
+                if filt and filt not in name:
+                    entry["cal_leds"] = []
+                    continue
+                matched = []
+                for idx, led in enumerate(getattr(dev, "leds", []) or []):
+                    lname = (getattr(led, "name", "") or "").lower()
+                    if lname in cal_lower:
+                        matched.append((idx, cal_lower[lname]))
+                entry["cal_leds"] = matched
+            else:
+                if filt and filt not in "xpg summoner gaming keyboard":
+                    entry["cal_leds"] = []
+                    continue
+                entry["cal_leds"] = [
+                    (real_lower[k], gain)
+                    for k, gain in cal_lower.items()
+                    if k in real_lower
+                ]
+
+    def set_keyboard_led_fix(self, enabled, strength=None, device_filter=None, calibration=None):
+        enabled = bool(enabled)
+        new_strength = self._kb_fix_strength if strength is None else max(
+            KEYBOARD_LED_FIX_STRENGTH_MIN,
+            min(KEYBOARD_LED_FIX_STRENGTH_MAX, int(strength)),
+        )
+        new_filter = self._kb_fix_device if device_filter is None else str(device_filter)
+        new_cal = self._kb_cal if calibration is None else normalize_keyboard_led_calibration(calibration)
+        changed = (
+            enabled != self._kb_fix
+            or new_strength != self._kb_fix_strength
+            or new_filter != self._kb_fix_device
+            or new_cal != self._kb_cal
+        )
+        if not changed:
+            return
+        need_rebuild = (new_filter != self._kb_fix_device or new_cal != self._kb_cal)
+        self._kb_fix = enabled
+        self._kb_fix_strength = new_strength
+        self._kb_fix_device = new_filter
+        self._kb_cal = new_cal
+        if need_rebuild:
+            self._rebuild_calibration()
+        for entry in self._plan:
+            entry["last_rgb"] = None
+        self._new_color_event.set()
+
+    def _overrides_for(self, entry, rgb):
+        cal_leds = entry.get("cal_leds")
+        if not self._kb_fix or not cal_leds:
+            return None
+        strength = self._kb_fix_strength
+        return {idx: compensate_led_color(rgb, gain, strength) for idx, gain in cal_leds}
 
     def set_sync(self, enabled):
         enabled = bool(enabled)
@@ -1487,9 +1747,13 @@ class AsyncColorSender:
     def _send_via_sdk(self, writes):
         """Fallback for when the raw write fails: still fast=True, no read-back."""
         sent = []
-        for dev, rgb in writes:
+        for dev, rgb, overrides in writes:
             try:
-                dev.set_color(RGBColor(*rgb), fast=True)
+                if overrides:
+                    colors = [RGBColor(*overrides.get(i, rgb)) for i in range(len(dev.leds))]
+                    dev.set_colors(colors, fast=True)
+                else:
+                    dev.set_color(RGBColor(*rgb), fast=True)
                 sent.append(dev)
             except Exception:
                 pass
@@ -1498,19 +1762,24 @@ class AsyncColorSender:
     def _dispatch(self, writes):
         """Return successfully dispatched entries so skipped writes get retried."""
         sent = []
-        sdk = [(entry, rgb) for entry, rgb in writes if entry["spec"] is not None]
+        sdk = [(entry, rgb, self._overrides_for(entry, rgb))
+               for entry, rgb in writes if entry["spec"] is not None]
         if sdk:
-            result = self._send_raw([(entry["spec"], rgb) for entry, rgb in sdk])
+            blob_items = [
+                ((entry["spec"][0], entry["spec"][1], overrides) if overrides else entry["spec"], rgb)
+                for entry, rgb, overrides in sdk
+            ]
+            result = self._send_raw(blob_items)
             if result == "sent":
-                sent.extend(entry for entry, _ in sdk)
+                sent.extend(entry for entry, _, _ in sdk)
             elif result == "fail":
-                devices = self._send_via_sdk([(entry["dev"], rgb) for entry, rgb in sdk])
-                sent.extend(entry for entry, _ in sdk
+                devices = self._send_via_sdk([(entry["dev"], rgb, overrides) for entry, rgb, overrides in sdk])
+                sent.extend(entry for entry, _, _ in sdk
                             if any(entry["dev"] is dev for dev in devices))
         for entry, rgb in writes:
             if entry["spec"] is None and self._keyboard is not None:
                 try:
-                    self._keyboard.set_color(*rgb)
+                    self._keyboard.set_color(*rgb, led_overrides=self._overrides_for(entry, rgb))
                     if self._keyboard.available:
                         sent.append(entry)
                 except Exception:
@@ -1606,7 +1875,11 @@ class AsyncColorSender:
 class Ambilight:
     def __init__(self, fps=15, brightness=100,
                  connect_timeout=OPENRGB_CONNECT_TIMEOUT, status_cb=None,
-                 sync_devices=True, lang="auto"):
+                 sync_devices=True, lang="auto",
+                 keyboard_led_fix=DEFAULT_KEYBOARD_LED_FIX,
+                 keyboard_led_fix_strength=DEFAULT_KEYBOARD_LED_FIX_STRENGTH,
+                 keyboard_led_fix_device=DEFAULT_KEYBOARD_LED_FIX_DEVICE,
+                 keyboard_led_calibration=None):
         import time as _time
         self.lang = resolve_language(lang)
         self.client = self._connect(timeout=connect_timeout, status_cb=status_cb, lang=self.lang)
@@ -1644,6 +1917,15 @@ class Ambilight:
 
         # Share hardware frames and compensate measured device latencies.
         self.sync_devices = bool(sync_devices)
+        self.keyboard_led_fix = bool(keyboard_led_fix)
+        self.keyboard_led_fix_strength = max(
+            KEYBOARD_LED_FIX_STRENGTH_MIN,
+            min(KEYBOARD_LED_FIX_STRENGTH_MAX, int(keyboard_led_fix_strength)),
+        )
+        self.keyboard_led_fix_device = str(
+            keyboard_led_fix_device if keyboard_led_fix_device is not None else DEFAULT_KEYBOARD_LED_FIX_DEVICE
+        )
+        self.keyboard_led_calibration = normalize_keyboard_led_calibration(keyboard_led_calibration)
 
         # XPG Summoner keyboard: stock OpenRGB detects it but cannot drive its
         # lighting (its lighting interface only accepts HID *feature* reports,
@@ -1794,8 +2076,14 @@ class Ambilight:
             mon = find_monitor(monitors, preferred_width)
 
         grabber = ScreenGrabber(mon)
-        self._sender = AsyncColorSender(self.client, self.devices, self._br,
-                                        self.keyboard, sync=self.sync_devices)
+        self._sender = AsyncColorSender(
+            self.client, self.devices, self._br,
+            self.keyboard, sync=self.sync_devices,
+            keyboard_led_fix=self.keyboard_led_fix,
+            keyboard_led_fix_strength=self.keyboard_led_fix_strength,
+            keyboard_led_fix_device=self.keyboard_led_fix_device,
+            keyboard_led_calibration=self.keyboard_led_calibration,
+        )
 
         FORCE_RESEND_INTERVAL = 1.0
         RAW_WAKE_THRESHOLD = 15
@@ -1952,8 +2240,14 @@ class Ambilight:
             (255,255,0,"YELLOW"),(255,0,255,"MAGENTA"),(0,255,255,"CYAN"),
             (255,255,255,"WHITE"),
         ]
-        sender = AsyncColorSender(self.client, self.devices, self._br,
-                                  self.keyboard, sync=self.sync_devices)
+        sender = AsyncColorSender(
+            self.client, self.devices, self._br,
+            self.keyboard, sync=self.sync_devices,
+            keyboard_led_fix=self.keyboard_led_fix,
+            keyboard_led_fix_strength=self.keyboard_led_fix_strength,
+            keyboard_led_fix_device=self.keyboard_led_fix_device,
+            keyboard_led_calibration=self.keyboard_led_calibration,
+        )
         try:
             time.sleep(0.5)
             for r, g, b, name in colors:
@@ -1986,6 +2280,13 @@ def main():
     parser.add_argument("--sync", action=argparse.BooleanOptionalAction, default=True,
                         help="align common frames to measured device latencies "
                              "(default: on; --no-sync uses independent updates)")
+    parser.add_argument("--keyboard-led-fix", action=argparse.BooleanOptionalAction,
+                        default=DEFAULT_KEYBOARD_LED_FIX,
+                        help="compensate degraded per-key keyboard LED channels "
+                             "(default: on; --no-keyboard-led-fix disables it)")
+    parser.add_argument("--keyboard-led-fix-strength", type=int,
+                        default=DEFAULT_KEYBOARD_LED_FIX_STRENGTH,
+                        help="strength of keyboard LED compensation, 10-200%% (default: 100)")
     parser.add_argument("--wait",       type=float, default=OPENRGB_CONNECT_TIMEOUT,
                         help="seconds to wait for the OpenRGB SDK server")
     parser.add_argument("--lang",       choices=["auto", "en", "ru"], default=None,
@@ -1993,6 +2294,18 @@ def main():
     args = parser.parse_args()
 
     lang = resolve_language(args.lang if args.lang is not None else _read_config_language())
+    cfg_device = DEFAULT_KEYBOARD_LED_FIX_DEVICE
+    cfg_cal = None
+    try:
+        with open(CONFIG_FILE, "r", encoding="utf-8") as f:
+            cfg_data = json.load(f)
+        if isinstance(cfg_data, dict):
+            if isinstance(cfg_data.get("keyboard_led_fix_device"), str):
+                cfg_device = cfg_data["keyboard_led_fix_device"]
+            if isinstance(cfg_data.get("keyboard_led_calibration"), dict):
+                cfg_cal = cfg_data["keyboard_led_calibration"]
+    except Exception:
+        pass
 
     logging.getLogger("openrgb").setLevel(logging.CRITICAL)
 
@@ -2001,7 +2314,11 @@ def main():
         ambi = Ambilight(fps=args.fps, brightness=args.brightness,
                          sync_devices=args.sync,
                          connect_timeout=args.wait,
-                         lang=lang)
+                         lang=lang,
+                         keyboard_led_fix=args.keyboard_led_fix,
+                         keyboard_led_fix_strength=args.keyboard_led_fix_strength,
+                         keyboard_led_fix_device=cfg_device,
+                         keyboard_led_calibration=cfg_cal)
     except OpenRGBUnavailable as exc:
         print(tr(lang, "cli_error", error=exc))
         sys.exit(1)
@@ -2179,7 +2496,11 @@ class AmbilightGUI:
             "schedule_start_m": "00",
             "schedule_stop_enabled": False,
             "schedule_stop_h": "02",
-            "schedule_stop_m": "00"
+            "schedule_stop_m": "00",
+            "keyboard_led_fix": DEFAULT_KEYBOARD_LED_FIX,
+            "keyboard_led_fix_strength": DEFAULT_KEYBOARD_LED_FIX_STRENGTH,
+            "keyboard_led_fix_device": DEFAULT_KEYBOARD_LED_FIX_DEVICE,
+            "keyboard_led_calibration": {k: list(v) for k, v in DEFAULT_KEYBOARD_LED_CALIBRATION.items()},
         }
         
         self.live_fps = 60.0
@@ -2197,6 +2518,10 @@ class AmbilightGUI:
         self.live_audio = False
         self.live_sync = True
         self.live_display_sync = True
+        self.live_kb_led_fix = DEFAULT_KEYBOARD_LED_FIX
+        self.live_kb_led_fix_strength = DEFAULT_KEYBOARD_LED_FIX_STRENGTH
+        self.live_kb_led_fix_device = DEFAULT_KEYBOARD_LED_FIX_DEVICE
+        self.live_kb_led_calibration = dict(DEFAULT_KEYBOARD_LED_CALIBRATION)
 
         # The capture thread drops the last colour sent here; the Tk thread
         # paints it (see _refresh_color_bar).
@@ -2353,9 +2678,23 @@ class AmbilightGUI:
         self.live_audio = self.audio_var.get()
         self.live_sync = self.sync_var.get()
         self.live_display_sync = self.display_sync_var.get()
+        self.live_kb_led_fix = self.kb_led_fix_var.get()
+        try:
+            self.live_kb_led_fix_strength = max(
+                KEYBOARD_LED_FIX_STRENGTH_MIN,
+                min(KEYBOARD_LED_FIX_STRENGTH_MAX, int(self.kb_led_fix_strength_var.get())),
+            )
+        except (ValueError, tk.TclError):
+            pass
+        self._update_kb_fix_controls()
         if self.running:
             self._refresh_status_text()
         self._save_config()
+
+    def _update_kb_fix_controls(self):
+        if hasattr(self, "kb_led_fix_strength_entry"):
+            state = "normal" if self.kb_led_fix_var.get() else "disabled"
+            self.kb_led_fix_strength_entry.config(state=state)
 
     def _load_config(self):
         if os.path.exists(CONFIG_FILE):
@@ -2364,6 +2703,20 @@ class AmbilightGUI:
                     self.config.update(json.load(f))
             except Exception:
                 pass
+        self.live_kb_led_fix = bool(self.config.get("keyboard_led_fix", DEFAULT_KEYBOARD_LED_FIX))
+        try:
+            self.live_kb_led_fix_strength = max(
+                KEYBOARD_LED_FIX_STRENGTH_MIN,
+                min(KEYBOARD_LED_FIX_STRENGTH_MAX, int(self.config.get("keyboard_led_fix_strength", DEFAULT_KEYBOARD_LED_FIX_STRENGTH))),
+            )
+        except (TypeError, ValueError):
+            self.live_kb_led_fix_strength = DEFAULT_KEYBOARD_LED_FIX_STRENGTH
+        self.live_kb_led_fix_device = str(
+            self.config.get("keyboard_led_fix_device", DEFAULT_KEYBOARD_LED_FIX_DEVICE)
+        )
+        self.live_kb_led_calibration = normalize_keyboard_led_calibration(
+            self.config.get("keyboard_led_calibration")
+        )
 
     def _save_config(self):
         try:
@@ -2384,6 +2737,13 @@ class AmbilightGUI:
             self.config["audio"] = self.audio_var.get()
             self.config["display_sync"] = self.display_sync_var.get()
             self.config["sync_devices"] = self.sync_var.get()
+            self.config["keyboard_led_fix"] = self.kb_led_fix_var.get()
+            self.config["keyboard_led_fix_strength"] = self.live_kb_led_fix_strength
+            self.config["keyboard_led_fix_device"] = self.live_kb_led_fix_device
+            self.config["keyboard_led_calibration"] = {
+                k: [round(v[0], 4), round(v[1], 4), round(v[2], 4)]
+                for k, v in self.live_kb_led_calibration.items()
+            }
             self.config["autostart"] = self.auto_var.get()
             self.config["autorun"] = self.autorun_var.get()
             self.config["hotkey"] = self._hotkey_value
@@ -2506,6 +2866,10 @@ class AmbilightGUI:
 
             self.display_sync_cb.config(text=self._t("display_sync_cb"))
             self.display_sync_hint_lbl.config(text=self._t("display_sync_hint"))
+
+            self.kb_led_fix_cb.config(text=self._t("kb_led_fix_cb"))
+            self.kb_led_fix_strength_lbl.config(text=self._t("kb_led_fix_strength_label"))
+            self.kb_led_fix_hint_lbl.config(text=self._t("kb_led_fix_hint"))
 
             self.edge_cb.config(text=self._t("edges_cb"))
             self.edge_hint_lbl.config(text=self._t("edges_hint"))
@@ -2673,7 +3037,30 @@ class AmbilightGUI:
         self.display_sync_cb = ttk.Checkbutton(left_col, text="", variable=self.display_sync_var, style="Dark.TCheckbutton")
         self.display_sync_cb.pack(anchor="w", pady=(0, 2))
         self.display_sync_hint_lbl = ttk.Label(left_col, text="", style="SmallSub.TLabel", wraplength=350, justify="left")
-        self.display_sync_hint_lbl.pack(anchor="w", pady=(0, 16))
+        self.display_sync_hint_lbl.pack(anchor="w", pady=(0, 12))
+
+        # -- Keyboard LED color compensation
+        self.kb_led_fix_var = tk.BooleanVar(value=self.config.get("keyboard_led_fix", DEFAULT_KEYBOARD_LED_FIX))
+        self.kb_led_fix_cb = ttk.Checkbutton(left_col, text="", variable=self.kb_led_fix_var, style="Dark.TCheckbutton")
+        self.kb_led_fix_cb.pack(anchor="w", pady=(0, 2))
+        kb_fix_row = tk.Frame(left_col, bg="#1a1a2e")
+        kb_fix_row.pack(anchor="w", fill="x", pady=(0, 2))
+        self.kb_led_fix_strength_lbl = ttk.Label(kb_fix_row, text="", style="SmallSub.TLabel")
+        self.kb_led_fix_strength_lbl.pack(side="left", padx=(0, 8))
+        self.kb_led_fix_strength_var = tk.StringVar(
+            value=str(self.config.get("keyboard_led_fix_strength", DEFAULT_KEYBOARD_LED_FIX_STRENGTH))
+        )
+        self.kb_led_fix_strength_entry = tk.Entry(
+            kb_fix_row, textvariable=self.kb_led_fix_strength_var,
+            bg="#16213e", fg="#ffffff", insertbackground="#ffffff",
+            disabledbackground="#12182b", disabledforeground="#666688",
+            font=("Segoe UI", 9), width=6, relief="flat", bd=0,
+            highlightthickness=1, highlightbackground="#333355", highlightcolor="#4ecca3",
+        )
+        self.kb_led_fix_strength_entry.pack(side="left", ipady=3, ipadx=4)
+        self.kb_led_fix_hint_lbl = ttk.Label(left_col, text="", style="SmallSub.TLabel", wraplength=350, justify="left")
+        self.kb_led_fix_hint_lbl.pack(anchor="w", pady=(0, 12))
+        self._update_kb_fix_controls()
 
         # -- Checkboxes (RIGHT COLUMN)
         self.edge_var = tk.BooleanVar(value=self.config.get("edges", False))
@@ -2775,6 +3162,8 @@ class AmbilightGUI:
         self.audio_var.trace_add("write", self._on_setting_change)
         self.sync_var.trace_add("write", self._on_setting_change)
         self.display_sync_var.trace_add("write", self._on_setting_change)
+        self.kb_led_fix_var.trace_add("write", self._on_setting_change)
+        self.kb_led_fix_strength_var.trace_add("write", self._on_setting_change)
         self.autorun_var.trace_add("write", self._on_setting_change)
         self.hdr_var.trace_add("write", self._on_setting_change)
         self.sched_start_var.trace_add("write", self._on_setting_change)
@@ -2962,9 +3351,15 @@ class AmbilightGUI:
 
         ambi = self.ambilight
         grabber = ScreenGrabber(mon)
-        sender = AsyncColorSender(ambi.client, ambi.devices, ambi._br,
-                                  getattr(ambi, "keyboard", None),
-                                  sync=self.live_sync)
+        sender = AsyncColorSender(
+            ambi.client, ambi.devices, ambi._br,
+            getattr(ambi, "keyboard", None),
+            sync=self.live_sync,
+            keyboard_led_fix=self.live_kb_led_fix,
+            keyboard_led_fix_strength=self.live_kb_led_fix_strength,
+            keyboard_led_fix_device=self.live_kb_led_fix_device,
+            keyboard_led_calibration=self.live_kb_led_calibration,
+        )
         recorder = None             # None: closed, False: failed to open
         prev_sent = None
         prev_raw = None
@@ -3002,6 +3397,7 @@ class AmbilightGUI:
                 interval = 1.0 / current_fps
                 base_br = max(1, min(100, self.live_bright)) / 100.0
                 sender.set_sync(self.live_sync)
+                sender.set_keyboard_led_fix(self.live_kb_led_fix, self.live_kb_led_fix_strength)
 
                 force_update = False
                 if force_cycles > 0:
@@ -3332,6 +3728,7 @@ _CLI_FLAGS = frozenset((
     "--cli", "--list", "--test", "--restore", "--fps", "--monitor", "--width",
     "--brightness", "--smoothness", "--edges", "--skip-bars", "--wait",
     "--sync", "--no-sync",
+    "--keyboard-led-fix", "--no-keyboard-led-fix", "--keyboard-led-fix-strength",
 ))
 
 

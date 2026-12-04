@@ -363,6 +363,21 @@ AmbilightTab::AmbilightTab(AmbilightPlugin* owner, QWidget* parent) : QWidget(pa
     devices_layout->addWidget(sync_devices);
     devices_layout->addWidget(sync_devices_hint);
 
+    keyboard_led_fix = new QCheckBox();
+    devices_layout->addWidget(keyboard_led_fix);
+
+    QHBoxLayout* kb_fix_row = new QHBoxLayout();
+    keyboard_led_fix_strength_label = new QLabel();
+    QHBoxLayout* kb_slider_row = SliderRow(keyboard_led_fix_strength_slider, keyboard_led_fix_strength,
+                                           KEYBOARD_LED_FIX_STRENGTH_MIN, KEYBOARD_LED_FIX_STRENGTH_MAX);
+    keyboard_led_fix_strength->setSuffix("%");
+    kb_fix_row->addWidget(keyboard_led_fix_strength_label);
+    kb_fix_row->addLayout(kb_slider_row, 1);
+    devices_layout->addLayout(kb_fix_row);
+
+    keyboard_led_fix_hint = Hint("");
+    devices_layout->addWidget(keyboard_led_fix_hint);
+
     devices = new QLabel();
     devices->setWordWrap(true);
     devices->setTextFormat(Qt::RichText);
@@ -435,13 +450,13 @@ AmbilightTab::AmbilightTab(AmbilightPlugin* owner, QWidget* parent) : QWidget(pa
     /*-----------------------------------------------------*\
     | Every edit goes live and is saved                     |
     \*-----------------------------------------------------*/
-    for(QCheckBox* box : { edges, bars, saturation, gamma, hdr, sync_devices, start_on_launch, display_sync, audio,
-                           schedule_start, schedule_stop })
+    for(QCheckBox* box : { edges, bars, saturation, gamma, hdr, sync_devices, keyboard_led_fix, start_on_launch,
+                           display_sync, audio, schedule_start, schedule_stop })
     {
         connect(box, &QCheckBox::toggled, this, &AmbilightTab::OnEdited);
     }
 
-    for(QSpinBox* spin : { fps, black_threshold, brightness, min_brightness, smoothness })
+    for(QSpinBox* spin : { fps, black_threshold, brightness, min_brightness, smoothness, keyboard_led_fix_strength })
     {
         connect(spin, QOverload<int>::of(&QSpinBox::valueChanged), this, &AmbilightTab::OnEdited);
     }
@@ -564,6 +579,16 @@ void AmbilightTab::RetranslateUi()
                                   "Все устройства показывают одни и те же кадры с поправкой на задержку каждого. "
                                   "Частота обновления — по самому медленному; разные разъёмы материнской платы "
                                   "всё же могут немного расходиться."));
+    keyboard_led_fix->setText(Tr("Compensate dim keyboard LEDs", "Компенсация тусклых диодов клавиатуры"));
+    keyboard_led_fix_strength_label->setText(Tr("Compensation strength", "Сила компенсации"));
+    keyboard_led_fix_hint->setText(Tr("Compensates degraded per-key keyboard LEDs (default: XPG Summoner — balances "
+                                      "dim red on I and substitutes missing red on F3, F4, 4, 5, R, T, G, B into "
+                                      "working channels so keys stay bright; editable in Ambilight.json). Uncheck on "
+                                      "healthy keyboards.",
+                                      "Компенсирует проблемные диоды клавиатуры (по умолчанию для XPG Summoner: "
+                                      "выравнивает тусклый красный на I и замещает пропавший красный на F3, F4, 4, 5, "
+                                      "R, T, G, B рабочими каналами, чтобы клавиши всегда светились ярко; настраивается "
+                                      "в Ambilight.json). Отключите на исправной клавиатуре."));
 
     behaviour_box->setTitle(Tr("Behaviour", "Поведение"));
     start_on_launch->setText(Tr("Start Ambilight when OpenRGB starts", "Включать Ambilight при запуске OpenRGB"));
@@ -662,6 +687,9 @@ void AmbilightTab::RefreshSettings()
     hdr->setChecked(s.hdr);
 
     sync_devices->setChecked(s.sync_devices);
+    keyboard_led_fix->setChecked(s.keyboard_led_fix);
+    keyboard_led_fix_strength->setValue(s.keyboard_led_fix_strength);
+    UpdateKeyboardFixControls();
 
     start_on_launch->setChecked(s.start_on_launch);
     display_sync->setChecked(s.display_sync);
@@ -693,6 +721,15 @@ void AmbilightTab::UpdateSmoothHint()
 
     smooth_hint->setText(Tr("Higher = snappier. %1 ≈ %2 ms per colour change. Default: 55.", "Больше — быстрее. %1 ≈ %2 мс на смену цвета. По умолчанию: 55.")
                          .arg(value).arg((int)std::lround(SmoothSettleMs(value))));
+}
+
+void AmbilightTab::UpdateKeyboardFixControls()
+{
+    bool enabled = keyboard_led_fix->isChecked();
+
+    keyboard_led_fix_strength_label->setEnabled(enabled);
+    keyboard_led_fix_strength_slider->setEnabled(enabled);
+    keyboard_led_fix_strength->setEnabled(enabled);
 }
 
 void AmbilightTab::RefreshDevices()
@@ -816,6 +853,7 @@ void AmbilightTab::OnMonitorChosen(int)
 void AmbilightTab::OnEdited()
 {
     UpdateSmoothHint();
+    UpdateKeyboardFixControls();
 
     if(loading || !plugin)
     {
@@ -845,7 +883,9 @@ void AmbilightTab::OnEdited()
         s.gamma                  = gamma->isChecked();
         s.hdr                    = hdr->isChecked();
 
-        s.sync_devices           = sync_devices->isChecked();
+        s.sync_devices              = sync_devices->isChecked();
+        s.keyboard_led_fix          = keyboard_led_fix->isChecked();
+        s.keyboard_led_fix_strength = keyboard_led_fix_strength->value();
 
         s.start_on_launch        = start_on_launch->isChecked();
         s.display_sync           = display_sync->isChecked();

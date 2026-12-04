@@ -307,6 +307,65 @@ static void test_new_plan_keeps_color_and_resends()
     CHECK(h.sent.back().rgb == C(9, 9, 9));
 }
 
+static void test_force_refresh_resends_same_color()
+{
+    Harness h(false);
+
+    h.Tick(10, C(120, 120, 120));
+    CHECK(h.sent.size() == 3);
+
+    /* Without ForceRefresh, an unchanged colour waits for keep-alive. */
+    h.Tick(10.5);
+    CHECK(h.sent.size() == 3);
+
+    h.core.ForceRefresh();
+    h.Tick(10.5);
+    CHECK(h.sent.size() == 6);
+    CHECK(h.sent.back().rgb == C(120, 120, 120));
+}
+
+static void test_compensate_led_color()
+{
+    LedChannelGain healthy = { 1.0, 1.0, 1.0 };
+    CHECK(CompensateLedColor(C(255, 255, 255), healthy, 100) == C(255, 255, 255));
+
+    LedChannelGain weak_red = { 0.2, 1.0, 1.0 };
+    /* White saturates red at 255 -> G and B attenuate to preserve neutral white. */
+    CHECK(CompensateLedColor(C(255, 255, 255), weak_red, 100) == C(255, 51, 51));
+    /* Magenta saturates red -> blue scales down to match red output. */
+    CHECK(CompensateLedColor(C(255, 0, 255), weak_red, 100) == C(255, 0, 51));
+    /* Yellow saturates red -> green scales down to match red output. */
+    CHECK(CompensateLedColor(C(255, 255, 0), weak_red, 100) == C(255, 51, 0));
+    /* Pure green, blue and cyan need no red -> 100% untouched. */
+    CHECK(CompensateLedColor(C(0, 255, 255), weak_red, 100) == C(0, 255, 255));
+    CHECK(CompensateLedColor(C(0, 255, 0), weak_red, 100) == C(0, 255, 0));
+    /* Pure red stays at max red. */
+    CHECK(CompensateLedColor(C(255, 0, 0), weak_red, 100) == C(255, 0, 0));
+    /* When red has headroom (30 / 0.2 = 150 <= 255), boost red directly with zero brightness loss. */
+    CHECK(CompensateLedColor(C(30, 200, 200), weak_red, 100) == C(150, 200, 200));
+
+    /* Strength > 100% strengthens attenuation; < 100% softens it. */
+    CHECK(CompensateLedColor(C(255, 255, 255), weak_red, 200) == C(255, 26, 26));
+    CHECK(CompensateLedColor(C(255, 255, 255), weak_red, 50)  == C(255, 102, 102));
+
+    /* Dead red channel (0.0): keeps full brightness on every colour by substituting
+       missing red brightness into working G/B channels on red/orange/crimson, while
+       leaving already-bright colours (white, magenta, yellow, cyan) at full output. */
+    LedChannelGain dead_red = { 0.0, 1.0, 1.0 };
+    CHECK(CompensateLedColor(C(0, 0, 0),       dead_red, 100) == C(0, 0, 0));
+    CHECK(CompensateLedColor(C(255, 255, 255), dead_red, 100) == C(255, 255, 255));
+    CHECK(CompensateLedColor(C(255, 0, 255),   dead_red, 100) == C(255, 0, 255));
+    CHECK(CompensateLedColor(C(255, 255, 0),   dead_red, 100) == C(255, 255, 0));
+    CHECK(CompensateLedColor(C(0, 180, 220),   dead_red, 100) == C(0, 180, 220));
+    /* Pure red, orange and crimson stay bright instead of going dark/dim. */
+    CHECK(CompensateLedColor(C(255, 0, 0),     dead_red, 100) == C(255, 255, 255));
+    CHECK(CompensateLedColor(C(100, 0, 0),     dead_red, 100) == C(100, 100, 100));
+    CHECK(CompensateLedColor(C(255, 128, 0),   dead_red, 100) == C(255, 255, 127));
+    CHECK(CompensateLedColor(C(255, 0, 80),    dead_red, 100) == C(255, 175, 255));
+    /* Lowering strength to 50% halves the brightness substitution on pure red. */
+    CHECK(CompensateLedColor(C(255, 0, 0),     dead_red, 50)  == C(255, 128, 128));
+}
+
 int main()
 {
     struct { const char* name; std::function<void()> fn; } tests[] =
@@ -322,6 +381,8 @@ int main()
         { "latency_table_matches_device_names",                         test_latency_table_matches_device_names },
         { "brightness_scales_like_python",                              test_brightness_scales_like_python },
         { "new_plan_keeps_color_and_resends",                           test_new_plan_keeps_color_and_resends },
+        { "force_refresh_resends_same_color",                           test_force_refresh_resends_same_color },
+        { "compensate_led_color",                                       test_compensate_led_color },
     };
 
     for(auto& test : tests)

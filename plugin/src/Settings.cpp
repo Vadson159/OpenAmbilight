@@ -12,6 +12,31 @@ namespace ambi
 
 static std::atomic<int> ui_language_state{ (int)UiLanguage::Auto };
 
+KeyboardLedCalibrationMap DefaultKeyboardLedCalibration()
+{
+    /*-----------------------------------------------------*\
+    | Default per-key red-channel efficiencies for XPG      |
+    | Summoner: F3, F4, 4, 5, R, T, G, B have a failed/     |
+    | intermittent red channel (0.0 = keep full brightness  |
+    | by substituting missing red into working channels on  |
+    | red/orange/crimson so keys never go dark); I has a    |
+    | dimmed ~55% red die (0.55 = exact white/colour        |
+    | balance). Editable in Ambilight.json and optional via |
+    | `keyboard_led_fix`.                                   |
+    \*-----------------------------------------------------*/
+    return {
+        { "Key: F3", { 0.0,  1.0, 1.0 } },
+        { "Key: F4", { 0.0,  1.0, 1.0 } },
+        { "Key: 4",  { 0.0,  1.0, 1.0 } },
+        { "Key: 5",  { 0.0,  1.0, 1.0 } },
+        { "Key: R",  { 0.0,  1.0, 1.0 } },
+        { "Key: T",  { 0.0,  1.0, 1.0 } },
+        { "Key: G",  { 0.0,  1.0, 1.0 } },
+        { "Key: B",  { 0.0,  1.0, 1.0 } },
+        { "Key: I",  { 0.55, 1.0, 1.0 } },
+    };
+}
+
 void AmbilightSettings::Clamp()
 {
     if(language != UiLanguage::Auto && language != UiLanguage::English && language != UiLanguage::Russian)
@@ -19,12 +44,22 @@ void AmbilightSettings::Clamp()
         language = UiLanguage::Auto;
     }
 
-    monitor_index    = std::max(0, monitor_index);
-    fps              = std::max(1, std::min(240, fps));
-    black_threshold  = std::max(1, std::min(100, black_threshold));
-    brightness       = std::max(1, std::min(100, brightness));
-    min_brightness   = std::max(0, std::min(100, min_brightness));
-    smoothness       = std::max(1, std::min(100, smoothness));
+    monitor_index             = std::max(0, monitor_index);
+    fps                       = std::max(1, std::min(240, fps));
+    black_threshold           = std::max(1, std::min(100, black_threshold));
+    brightness                = std::max(1, std::min(100, brightness));
+    min_brightness            = std::max(0, std::min(100, min_brightness));
+    smoothness                = std::max(1, std::min(100, smoothness));
+    keyboard_led_fix_strength = std::max(KEYBOARD_LED_FIX_STRENGTH_MIN,
+                                         std::min(KEYBOARD_LED_FIX_STRENGTH_MAX, keyboard_led_fix_strength));
+
+    for(auto& kv : keyboard_led_calibration)
+    {
+        kv.second.r = std::max(0.0, std::min(1.0, kv.second.r));
+        kv.second.g = std::max(0.0, std::min(1.0, kv.second.g));
+        kv.second.b = std::max(0.0, std::min(1.0, kv.second.b));
+    }
+
     schedule_start_h = std::max(0, std::min(23, schedule_start_h));
     schedule_start_m = std::max(0, std::min(59, schedule_start_m));
     schedule_stop_h  = std::max(0, std::min(23, schedule_stop_h));
