@@ -69,6 +69,18 @@ CONFIG_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "config.j
 
 ALGO_KEYS = ("Dominant", "Average", "Center Focus")
 LANG_CODES = ("auto", "en", "ru")
+KEYBOARD_PATTERN_KEYS = (
+    "none",
+    "diagonal_ambi",
+    "vertical_ambi",
+    "white_cyan_stripes",
+    "cyberpunk_stripes",
+    "synthwave",
+    "ice_fire",
+    "gaming_zones",
+    "ocean_aurora",
+    "matrix_rain",
+)
 
 _UI_STRINGS = {
     "en": {
@@ -106,6 +118,18 @@ _UI_STRINGS = {
         "kb_led_fix_cb": "Compensate dim keyboard LEDs",
         "kb_led_fix_strength_label": "Compensation strength (10–200%)",
         "kb_led_fix_hint": "Compensates degraded per-key keyboard LEDs (default: XPG Summoner — balances dim red on I and substitutes missing red on F3, F4, 4, 5, R, T, G, B into working channels so keys stay bright; editable in config.json). Default: on.",
+        "kb_pattern_label": "Keyboard Pattern",
+        "kb_pattern_none": "Off (uniform Ambilight)",
+        "kb_pattern_diagonal_ambi": "Diagonal stripes (Ambilight + cyan)",
+        "kb_pattern_vertical_ambi": "Vertical stripes (Ambilight + ocean)",
+        "kb_pattern_white_cyan_stripes": "Ice & Snow stripes (white + cyan)",
+        "kb_pattern_cyberpunk_stripes": "Cyberpunk stripes (magenta + cyan)",
+        "kb_pattern_synthwave": "Synthwave stripes (4 colours)",
+        "kb_pattern_ice_fire": "Fire & Ice split (diagonal)",
+        "kb_pattern_gaming_zones": "Gaming zones (WASD + mint/blue)",
+        "kb_pattern_ocean_aurora": "Ocean Aurora (no red)",
+        "kb_pattern_matrix_rain": "Matrix rain (no red)",
+        "kb_pattern_hint": "Applies a striped or zoned pattern on the keyboard with R=0 on defective XPG Summoner keys (F3, F4, 4, 5, R, T, G, B, I). Other devices still run live Ambilight.",
         "edges_cb": "Edge Only",
         "edges_hint": "Analyzes only the outer 15% of the screen. Gives accurate Ambilight effect at the edges.",
         "bars_cb": "Skip Black Bars",
@@ -209,6 +233,18 @@ _UI_STRINGS = {
         "kb_led_fix_cb": "Компенсация тусклых диодов клавиатуры",
         "kb_led_fix_strength_label": "Сила компенсации (10–200%)",
         "kb_led_fix_hint": "Компенсирует проблемные диоды клавиатуры (по умолчанию для XPG Summoner: выравнивает тусклый красный на I и замещает пропавший красный на F3, F4, 4, 5, R, T, G, B рабочими каналами, чтобы клавиши всегда светились ярко; настраивается в config.json). По умолчанию: вкл.",
+        "kb_pattern_label": "Узор клавиатуры",
+        "kb_pattern_none": "Выкл (обычный Ambilight)",
+        "kb_pattern_diagonal_ambi": "Диагональные полосы (Ambilight + голубой)",
+        "kb_pattern_vertical_ambi": "Вертикальные полосы (Ambilight + океан)",
+        "kb_pattern_white_cyan_stripes": "Бело-голубые полосы",
+        "kb_pattern_cyberpunk_stripes": "Киберпанк-полосы (маджента + циан)",
+        "kb_pattern_synthwave": "Синтвейв-полосы (4 цвета)",
+        "kb_pattern_ice_fire": "Огонь и лёд (диагональный разлом)",
+        "kb_pattern_gaming_zones": "Игровые зоны (WASD + мята/синий)",
+        "kb_pattern_ocean_aurora": "Северное сияние (без красного)",
+        "kb_pattern_matrix_rain": "Дождь Матрицы (без красного)",
+        "kb_pattern_hint": "Накладывает полосы или зоны на клавиатуру с R=0 на проблемных клавишах XPG Summoner (F3, F4, 4, 5, R, T, G, B, I), полностью скрывая дефект. Остальные устройства работают в режиме Ambilight.",
         "edges_cb": "Только края",
         "edges_hint": "Анализирует только внешние 15% экрана. Точный эффект Ambilight по краям.",
         "bars_cb": "Пропускать чёрные полосы",
@@ -1390,6 +1426,7 @@ KEYBOARD_LED_FIX_STRENGTH_MAX = 200
 DEFAULT_KEYBOARD_LED_FIX = True
 DEFAULT_KEYBOARD_LED_FIX_STRENGTH = 100
 DEFAULT_KEYBOARD_LED_FIX_DEVICE = "summoner"
+DEFAULT_KEYBOARD_PATTERN = "none"
 
 DEFAULT_KEYBOARD_LED_CALIBRATION = {
     "Key: F3": (0.0,  1.0, 1.0),
@@ -1437,6 +1474,187 @@ XPG_SUMMONER_KEY_REAL_INDEX = {
     "Key: Down Arrow": 93, "Key: Right Arrow": 101,
     "Key: Number Pad 0": 99, "Key: Number Pad .": 107,
 }
+
+# Physical 1u ANSI keycap centre (cx, row) matching plugin/src/KeyboardPatterns.cpp.
+ANSI_KEY_COORDS = {
+    "key: escape": (0.50, 0.0), "key: f1": (2.50, 0.0), "key: f2": (3.50, 0.0),
+    "key: f3": (4.50, 0.0), "key: f4": (5.50, 0.0), "key: f5": (7.00, 0.0),
+    "key: f6": (8.00, 0.0), "key: f7": (9.00, 0.0), "key: f8": (10.00, 0.0),
+    "key: f9": (11.50, 0.0), "key: f10": (12.50, 0.0), "key: f11": (13.50, 0.0),
+    "key: f12": (14.50, 0.0), "key: print screen": (15.75, 0.0),
+    "key: scroll lock": (16.75, 0.0), "key: pause/break": (17.75, 0.0),
+    "key: `": (0.50, 1.0), "key: 1": (1.50, 1.0), "key: 2": (2.50, 1.0),
+    "key: 3": (3.50, 1.0), "key: 4": (4.50, 1.0), "key: 5": (5.50, 1.0),
+    "key: 6": (6.50, 1.0), "key: 7": (7.50, 1.0), "key: 8": (8.50, 1.0),
+    "key: 9": (9.50, 1.0), "key: 0": (10.50, 1.0), "key: -": (11.50, 1.0),
+    "key: =": (12.50, 1.0), "key: backspace": (14.00, 1.0),
+    "key: insert": (15.75, 1.0), "key: home": (16.75, 1.0),
+    "key: page up": (17.75, 1.0), "key: num lock": (19.00, 1.0),
+    "key: number pad /": (20.00, 1.0), "key: number pad *": (21.00, 1.0),
+    "key: number pad -": (22.00, 1.0),
+    "key: tab": (0.75, 2.0), "key: q": (2.00, 2.0), "key: w": (3.00, 2.0),
+    "key: e": (4.00, 2.0), "key: r": (5.00, 2.0), "key: t": (6.00, 2.0),
+    "key: y": (7.00, 2.0), "key: u": (8.00, 2.0), "key: i": (9.00, 2.0),
+    "key: o": (10.00, 2.0), "key: p": (11.00, 2.0), "key: [": (12.00, 2.0),
+    "key: ]": (13.00, 2.0), "key: \\ (ansi)": (14.25, 2.0), "key: \\": (14.25, 2.0),
+    "key: delete": (15.75, 2.0), "key: end": (16.75, 2.0),
+    "key: page down": (17.75, 2.0), "key: number pad 7": (19.00, 2.0),
+    "key: number pad 8": (20.00, 2.0), "key: number pad 9": (21.00, 2.0),
+    "key: number pad +": (22.00, 2.0),
+    "key: caps lock": (0.875, 3.0), "key: a": (2.25, 3.0), "key: s": (3.25, 3.0),
+    "key: d": (4.25, 3.0), "key: f": (5.25, 3.0), "key: g": (6.25, 3.0),
+    "key: h": (7.25, 3.0), "key: j": (8.25, 3.0), "key: k": (9.25, 3.0),
+    "key: l": (10.25, 3.0), "key: ;": (11.25, 3.0), "key: '": (12.25, 3.0),
+    "key: enter (iso)": (13.875, 3.0), "key: enter": (13.875, 3.0),
+    "key: number pad 4": (19.00, 3.0), "key: number pad 5": (20.00, 3.0),
+    "key: number pad 6": (21.00, 3.0),
+    "key: left shift": (1.125, 4.0), "key: z": (2.75, 4.0), "key: x": (3.75, 4.0),
+    "key: c": (4.75, 4.0), "key: v": (5.75, 4.0), "key: b": (6.75, 4.0),
+    "key: n": (7.75, 4.0), "key: m": (8.75, 4.0), "key: ,": (9.75, 4.0),
+    "key: .": (10.75, 4.0), "key: /": (11.75, 4.0), "key: right shift": (13.625, 4.0),
+    "key: up arrow": (16.75, 4.0), "key: number pad 1": (19.00, 4.0),
+    "key: number pad 2": (20.00, 4.0), "key: number pad 3": (21.00, 4.0),
+    "key: number pad enter": (22.00, 4.0),
+    "key: left control": (0.625, 5.0), "key: left windows": (1.875, 5.0),
+    "key: left alt": (3.125, 5.0), "key: space": (6.875, 5.0),
+    "key: right alt": (10.625, 5.0), "key: right fn": (11.875, 5.0),
+    "key: right function": (11.875, 5.0), "key: menu": (13.125, 5.0),
+    "key: right control": (14.375, 5.0), "key: left arrow": (15.75, 5.0),
+    "key: down arrow": (16.75, 5.0), "key: right arrow": (17.75, 5.0),
+    "key: number pad 0": (19.50, 5.0), "key: number pad .": (21.00, 5.0),
+}
+
+_PATTERN_WASD_ARROWS = frozenset((
+    "key: escape", "key: w", "key: a", "key: s", "key: d",
+    "key: up arrow", "key: down arrow", "key: left arrow", "key: right arrow",
+))
+_PATTERN_MODIFIERS = frozenset((
+    "key: `", "key: tab", "key: caps lock", "key: left shift", "key: left control",
+    "key: left windows", "key: left alt", "key: backspace", "key: enter (iso)", "key: enter",
+    "key: right shift", "key: right alt", "key: right fn", "key: right function",
+    "key: menu", "key: right control",
+    "key: f1", "key: f2", "key: f9", "key: f10", "key: f11", "key: f12",
+    "key: print screen", "key: scroll lock", "key: pause/break",
+    "key: insert", "key: home", "key: page up", "key: delete", "key: end", "key: page down",
+))
+_PATTERN_NUMPAD_ACCENT = frozenset(("key: num lock", "key: number pad enter", "key: number pad +"))
+_MATRIX_RAIN_PALETTE = (
+    (0, 255, 220), (0, 255, 95), (0, 220, 65),
+    (0, 175, 50), (0, 140, 45), (0, 190, 115),
+)
+
+
+def normalize_keyboard_pattern(value):
+    if not isinstance(value, str):
+        return DEFAULT_KEYBOARD_PATTERN
+    low = value.strip().lower()
+    return low if low in KEYBOARD_PATTERN_KEYS else DEFAULT_KEYBOARD_PATTERN
+
+
+def _clamp_byte(v):
+    return max(0, min(255, int(math.floor(v + 0.5))))
+
+
+def _lerp_rgb(c1, c2, t):
+    t = max(0.0, min(1.0, t))
+    return (
+        _clamp_byte(c1[0] + (c2[0] - c1[0]) * t),
+        _clamp_byte(c1[1] + (c2[1] - c1[1]) * t),
+        _clamp_byte(c1[2] + (c2[2] - c1[2]) * t),
+    )
+
+
+def _pos_mod(x, m):
+    r = math.fmod(x, m)
+    return r + m if r < 0.0 else r
+
+
+def _adaptive_cool_color(base_rgb, row):
+    r, g, b = int(base_rgb[0]), int(base_rgb[1]), int(base_rgb[2])
+    peak = max(r, g, b)
+    if peak <= 0:
+        return (0, 0, 0)
+    br = peak / 255.0
+    t = max(0.0, min(1.0, row / 5.0))
+    blue_bias = max(0.0, min(1.0, (b - max(r, g)) / 255.0))
+    g0, b0 = 245.0 - 115.0 * t, 255.0
+    g1, b1 = 255.0 - 35.0 * t, 155.0 + 80.0 * t
+    return (0, _clamp_byte(br * (g0 + (g1 - g0) * blue_bias)),
+            _clamp_byte(br * (b0 + (b1 - b0) * blue_bias)))
+
+
+def evaluate_keyboard_pattern(pattern, led_name, cx, row, base_rgb, brightness=1.0):
+    """Compute per-key RGB under `pattern` (matches plugin/src/KeyboardPatterns.cpp)."""
+    if pattern == "none":
+        return base_rgb
+    d = cx - 0.50 * row
+    t_row = max(0.0, min(1.0, row / 5.0))
+    if pattern == "diagonal_ambi":
+        return _adaptive_cool_color(base_rgb, row) if (_pos_mod(d - 3.70, 4.0) < 2.0) else base_rgb
+    if pattern == "vertical_ambi":
+        return _adaptive_cool_color(base_rgb, row) if (_pos_mod(cx - 4.35, 4.55) < 2.65) else base_rgb
+    if (base_rgb[0] == 0 and base_rgb[1] == 0 and base_rgb[2] == 0) or brightness <= 0.0:
+        return (0, 0, 0)
+    if pattern == "white_cyan_stripes":
+        c = _lerp_rgb((0, 240, 255), (0, 145, 255), t_row) if (_pos_mod(d - 3.70, 4.0) < 2.0) else (255, 255, 255)
+    elif pattern == "cyberpunk_stripes":
+        if _pos_mod(d - 3.70, 4.0) < 2.0:
+            c = _lerp_rgb((0, 255, 240), (0, 110, 255), t_row)
+        else:
+            c = _lerp_rgb((255, 0, 175), (155, 0, 255), t_row)
+    elif pattern == "synthwave":
+        phase = _pos_mod(d - 3.70, 8.0)
+        if phase < 2.0:
+            c = _lerp_rgb((0, 250, 255), (0, 170, 255), t_row)
+        elif phase < 4.0:
+            c = _lerp_rgb((255, 165, 0), (255, 75, 0), t_row)
+        elif phase < 6.0:
+            c = _lerp_rgb((0, 110, 255), (0, 45, 255), t_row)
+        else:
+            c = _lerp_rgb((255, 20, 150), (210, 0, 255), t_row)
+    elif pattern == "ice_fire":
+        if d < 3.70:
+            u = max(0.0, min(1.0, (d + 1.5) / 5.2))
+            c = _lerp_rgb((255, 25, 0), (255, 110, 0), u / 0.55) if u < 0.55 else _lerp_rgb((255, 110, 0), (255, 200, 0), (u - 0.55) / 0.45)
+        else:
+            u = max(0.0, min(1.0, (d - 3.70) / 17.5))
+            if u < 0.22:
+                c = _lerp_rgb((0, 255, 255), (0, 210, 255), u / 0.22)
+            elif u < 0.65:
+                c = _lerp_rgb((0, 210, 255), (0, 70, 255), (u - 0.22) / 0.43)
+            else:
+                c = _lerp_rgb((0, 70, 255), (0, 225, 205), (u - 0.65) / 0.35)
+    elif pattern == "gaming_zones":
+        key = led_name.lower()
+        if key in _PATTERN_WASD_ARROWS:
+            c = (255, 45, 0)
+        elif key in _PATTERN_MODIFIERS:
+            c = (0, 80, 255)
+        elif key in _PATTERN_NUMPAD_ACCENT:
+            c = (0, 255, 165)
+        elif cx >= 18.25:
+            c = (0, 165, 255)
+        else:
+            c = _lerp_rgb((0, 250, 215), (0, 195, 255), t_row)
+    elif pattern == "ocean_aurora":
+        phase = _pos_mod(cx * 0.14 - row * 0.08, 1.0)
+        if phase < 0.33:
+            c = _lerp_rgb((0, 50, 255), (0, 245, 255), phase / 0.33)
+        elif phase < 0.66:
+            c = _lerp_rgb((0, 245, 255), (0, 255, 120), (phase - 0.33) / 0.33)
+        else:
+            c = _lerp_rgb((0, 255, 120), (0, 50, 255), (phase - 0.66) / 0.34)
+    elif pattern == "matrix_rain":
+        col_idx = int(math.floor(cx * 1.15 + 0.5))
+        head = (col_idx * 7 + 3) % 6
+        dist = (head - int(math.floor(row + 0.5))) % 6
+        c = _MATRIX_RAIN_PALETTE[dist]
+    else:
+        c = base_rgb
+    br = max(0.0, min(1.0, float(brightness)))
+    if br < 1.0:
+        c = (_clamp_byte(c[0] * br), _clamp_byte(c[1] * br), _clamp_byte(c[2] * br))
+    return c
 
 
 def normalize_keyboard_led_calibration(raw):
@@ -1599,7 +1817,8 @@ class AsyncColorSender:
                  keyboard_led_fix=DEFAULT_KEYBOARD_LED_FIX,
                  keyboard_led_fix_strength=DEFAULT_KEYBOARD_LED_FIX_STRENGTH,
                  keyboard_led_fix_device=DEFAULT_KEYBOARD_LED_FIX_DEVICE,
-                 keyboard_led_calibration=None):
+                 keyboard_led_calibration=None,
+                 keyboard_pattern=DEFAULT_KEYBOARD_PATTERN):
         self._client = client
         self._devices = list(devices)
         self._br = brightness
@@ -1612,6 +1831,7 @@ class AsyncColorSender:
         )
         self._kb_fix_device = str(keyboard_led_fix_device if keyboard_led_fix_device is not None else DEFAULT_KEYBOARD_LED_FIX_DEVICE)
         self._kb_cal = normalize_keyboard_led_calibration(keyboard_led_calibration)
+        self._kb_pattern = normalize_keyboard_pattern(keyboard_pattern)
 
         self._plan = []
         for dev in self._devices:
@@ -1639,39 +1859,64 @@ class AsyncColorSender:
         busy = (latency_ms if busy_ms is None else busy_ms) / 1000.0
         return {"dev": dev, "spec": spec, "lat": lat,
                 "period": busy * DEVICE_PACE, "next": 0.0,
-                "last_rgb": None, "last_t": 0.0, "cal_leds": []}
+                "last_rgb": None, "last_t": 0.0, "cal_leds": [], "pattern_leds": []}
 
     def _rebuild_calibration(self):
         filt = self._kb_fix_device.lower()
         cal_lower = {k.lower(): v for k, v in self._kb_cal.items()}
         real_lower = {k.lower(): idx for k, idx in XPG_SUMMONER_KEY_REAL_INDEX.items()}
         for entry in self._plan:
-            if not cal_lower:
-                entry["cal_leds"] = []
-                continue
             dev = entry["dev"]
             if dev is not None:
                 name = (getattr(dev, "name", "") or "").lower()
-                if filt and filt not in name:
+                matches_filter = (not filt) or (filt in name)
+                if cal_lower and matches_filter:
+                    matched = []
+                    for idx, led in enumerate(getattr(dev, "leds", []) or []):
+                        lname = (getattr(led, "name", "") or "").lower()
+                        if lname in cal_lower:
+                            matched.append((idx, cal_lower[lname]))
+                    entry["cal_leds"] = matched
+                else:
                     entry["cal_leds"] = []
-                    continue
-                matched = []
-                for idx, led in enumerate(getattr(dev, "leds", []) or []):
-                    lname = (getattr(led, "name", "") or "").lower()
-                    if lname in cal_lower:
-                        matched.append((idx, cal_lower[lname]))
-                entry["cal_leds"] = matched
-            else:
-                if filt and filt not in "xpg summoner gaming keyboard":
-                    entry["cal_leds"] = []
-                    continue
-                entry["cal_leds"] = [
-                    (real_lower[k], gain)
-                    for k, gain in cal_lower.items()
-                    if k in real_lower
-                ]
 
-    def set_keyboard_led_fix(self, enabled, strength=None, device_filter=None, calibration=None):
+                dev_type = getattr(dev, "type", None)
+                type_name = (getattr(dev_type, "name", "") or "").upper()
+                is_keyboard = (type_name == "KEYBOARD") or (dev_type == 5) or (bool(filt) and matches_filter)
+                leds = getattr(dev, "leds", []) or []
+                if is_keyboard and leds:
+                    slots = []
+                    n_leds = len(leds)
+                    for idx, led in enumerate(leds):
+                        lname = (getattr(led, "name", "") or "").lower()
+                        coords = ANSI_KEY_COORDS.get(lname)
+                        if coords is not None:
+                            cx, row = coords
+                        else:
+                            cx = idx * (22.0 / max(1, n_leds - 1))
+                            row = 2.5
+                        slots.append((idx, lname, cx, row))
+                    entry["pattern_leds"] = slots
+                else:
+                    entry["pattern_leds"] = []
+            else:
+                matches_filter = (not filt) or (filt in "xpg summoner gaming keyboard")
+                if cal_lower and matches_filter:
+                    entry["cal_leds"] = [
+                        (real_lower[k], gain)
+                        for k, gain in cal_lower.items()
+                        if k in real_lower
+                    ]
+                else:
+                    entry["cal_leds"] = []
+                slots = []
+                for k_name, real_idx in XPG_SUMMONER_KEY_REAL_INDEX.items():
+                    lname = k_name.lower()
+                    cx, row = ANSI_KEY_COORDS.get(lname, (11.0, 2.5))
+                    slots.append((real_idx, lname, cx, row))
+                entry["pattern_leds"] = slots
+
+    def set_keyboard_led_fix(self, enabled, strength=None, device_filter=None, calibration=None, pattern=None):
         enabled = bool(enabled)
         new_strength = self._kb_fix_strength if strength is None else max(
             KEYBOARD_LED_FIX_STRENGTH_MIN,
@@ -1679,11 +1924,13 @@ class AsyncColorSender:
         )
         new_filter = self._kb_fix_device if device_filter is None else str(device_filter)
         new_cal = self._kb_cal if calibration is None else normalize_keyboard_led_calibration(calibration)
+        new_pattern = self._kb_pattern if pattern is None else normalize_keyboard_pattern(pattern)
         changed = (
             enabled != self._kb_fix
             or new_strength != self._kb_fix_strength
             or new_filter != self._kb_fix_device
             or new_cal != self._kb_cal
+            or new_pattern != self._kb_pattern
         )
         if not changed:
             return
@@ -1692,6 +1939,7 @@ class AsyncColorSender:
         self._kb_fix_strength = new_strength
         self._kb_fix_device = new_filter
         self._kb_cal = new_cal
+        self._kb_pattern = new_pattern
         if need_rebuild:
             self._rebuild_calibration()
         for entry in self._plan:
@@ -1699,11 +1947,25 @@ class AsyncColorSender:
         self._new_color_event.set()
 
     def _overrides_for(self, entry, rgb):
+        overrides = None
+        pattern = self._kb_pattern
+        pattern_leds = entry.get("pattern_leds")
+        if pattern != "none" and pattern_leds:
+            br = self._br
+            overrides = {
+                idx: evaluate_keyboard_pattern(pattern, lname, cx, row, rgb, br)
+                for idx, lname, cx, row in pattern_leds
+            }
         cal_leds = entry.get("cal_leds")
-        if not self._kb_fix or not cal_leds:
-            return None
-        strength = self._kb_fix_strength
-        return {idx: compensate_led_color(rgb, gain, strength) for idx, gain in cal_leds}
+        if self._kb_fix and cal_leds:
+            strength = self._kb_fix_strength
+            if overrides is None:
+                overrides = {idx: compensate_led_color(rgb, gain, strength) for idx, gain in cal_leds}
+            else:
+                for idx, gain in cal_leds:
+                    src = overrides.get(idx, rgb)
+                    overrides[idx] = compensate_led_color(src, gain, strength)
+        return overrides
 
     def set_sync(self, enabled):
         enabled = bool(enabled)
@@ -1879,7 +2141,8 @@ class Ambilight:
                  keyboard_led_fix=DEFAULT_KEYBOARD_LED_FIX,
                  keyboard_led_fix_strength=DEFAULT_KEYBOARD_LED_FIX_STRENGTH,
                  keyboard_led_fix_device=DEFAULT_KEYBOARD_LED_FIX_DEVICE,
-                 keyboard_led_calibration=None):
+                 keyboard_led_calibration=None,
+                 keyboard_pattern=DEFAULT_KEYBOARD_PATTERN):
         import time as _time
         self.lang = resolve_language(lang)
         self.client = self._connect(timeout=connect_timeout, status_cb=status_cb, lang=self.lang)
@@ -1926,6 +2189,7 @@ class Ambilight:
             keyboard_led_fix_device if keyboard_led_fix_device is not None else DEFAULT_KEYBOARD_LED_FIX_DEVICE
         )
         self.keyboard_led_calibration = normalize_keyboard_led_calibration(keyboard_led_calibration)
+        self.keyboard_pattern = normalize_keyboard_pattern(keyboard_pattern)
 
         # XPG Summoner keyboard: stock OpenRGB detects it but cannot drive its
         # lighting (its lighting interface only accepts HID *feature* reports,
@@ -2083,6 +2347,7 @@ class Ambilight:
             keyboard_led_fix_strength=self.keyboard_led_fix_strength,
             keyboard_led_fix_device=self.keyboard_led_fix_device,
             keyboard_led_calibration=self.keyboard_led_calibration,
+            keyboard_pattern=self.keyboard_pattern,
         )
 
         FORCE_RESEND_INTERVAL = 1.0
@@ -2247,6 +2512,7 @@ class Ambilight:
             keyboard_led_fix_strength=self.keyboard_led_fix_strength,
             keyboard_led_fix_device=self.keyboard_led_fix_device,
             keyboard_led_calibration=self.keyboard_led_calibration,
+            keyboard_pattern=self.keyboard_pattern,
         )
         try:
             time.sleep(0.5)
@@ -2287,6 +2553,9 @@ def main():
     parser.add_argument("--keyboard-led-fix-strength", type=int,
                         default=DEFAULT_KEYBOARD_LED_FIX_STRENGTH,
                         help="strength of keyboard LED compensation, 10-200%% (default: 100)")
+    parser.add_argument("--keyboard-pattern", choices=list(KEYBOARD_PATTERN_KEYS),
+                        default=None,
+                        help="striped or zoned keyboard pattern preset (default: config or none)")
     parser.add_argument("--wait",       type=float, default=OPENRGB_CONNECT_TIMEOUT,
                         help="seconds to wait for the OpenRGB SDK server")
     parser.add_argument("--lang",       choices=["auto", "en", "ru"], default=None,
@@ -2296,6 +2565,7 @@ def main():
     lang = resolve_language(args.lang if args.lang is not None else _read_config_language())
     cfg_device = DEFAULT_KEYBOARD_LED_FIX_DEVICE
     cfg_cal = None
+    cfg_pattern = DEFAULT_KEYBOARD_PATTERN
     try:
         with open(CONFIG_FILE, "r", encoding="utf-8") as f:
             cfg_data = json.load(f)
@@ -2304,8 +2574,12 @@ def main():
                 cfg_device = cfg_data["keyboard_led_fix_device"]
             if isinstance(cfg_data.get("keyboard_led_calibration"), dict):
                 cfg_cal = cfg_data["keyboard_led_calibration"]
+            if isinstance(cfg_data.get("keyboard_pattern"), str):
+                cfg_pattern = normalize_keyboard_pattern(cfg_data["keyboard_pattern"])
     except Exception:
         pass
+    if args.keyboard_pattern is not None:
+        cfg_pattern = normalize_keyboard_pattern(args.keyboard_pattern)
 
     logging.getLogger("openrgb").setLevel(logging.CRITICAL)
 
@@ -2318,7 +2592,8 @@ def main():
                          keyboard_led_fix=args.keyboard_led_fix,
                          keyboard_led_fix_strength=args.keyboard_led_fix_strength,
                          keyboard_led_fix_device=cfg_device,
-                         keyboard_led_calibration=cfg_cal)
+                         keyboard_led_calibration=cfg_cal,
+                         keyboard_pattern=cfg_pattern)
     except OpenRGBUnavailable as exc:
         print(tr(lang, "cli_error", error=exc))
         sys.exit(1)
@@ -2501,6 +2776,7 @@ class AmbilightGUI:
             "keyboard_led_fix_strength": DEFAULT_KEYBOARD_LED_FIX_STRENGTH,
             "keyboard_led_fix_device": DEFAULT_KEYBOARD_LED_FIX_DEVICE,
             "keyboard_led_calibration": {k: list(v) for k, v in DEFAULT_KEYBOARD_LED_CALIBRATION.items()},
+            "keyboard_pattern": DEFAULT_KEYBOARD_PATTERN,
         }
         
         self.live_fps = 60.0
@@ -2522,6 +2798,7 @@ class AmbilightGUI:
         self.live_kb_led_fix_strength = DEFAULT_KEYBOARD_LED_FIX_STRENGTH
         self.live_kb_led_fix_device = DEFAULT_KEYBOARD_LED_FIX_DEVICE
         self.live_kb_led_calibration = dict(DEFAULT_KEYBOARD_LED_CALIBRATION)
+        self.live_kb_pattern = DEFAULT_KEYBOARD_PATTERN
 
         # The capture thread drops the last colour sent here; the Tk thread
         # paints it (see _refresh_color_bar).
@@ -2687,6 +2964,10 @@ class AmbilightGUI:
         except (ValueError, tk.TclError):
             pass
         self._update_kb_fix_controls()
+        if hasattr(self, "kb_pattern_combo"):
+            p_idx = self.kb_pattern_combo.current()
+            if 0 <= p_idx < len(KEYBOARD_PATTERN_KEYS):
+                self.live_kb_pattern = KEYBOARD_PATTERN_KEYS[p_idx]
         if self.running:
             self._refresh_status_text()
         self._save_config()
@@ -2717,6 +2998,9 @@ class AmbilightGUI:
         self.live_kb_led_calibration = normalize_keyboard_led_calibration(
             self.config.get("keyboard_led_calibration")
         )
+        self.live_kb_pattern = normalize_keyboard_pattern(
+            self.config.get("keyboard_pattern", DEFAULT_KEYBOARD_PATTERN)
+        )
 
     def _save_config(self):
         try:
@@ -2744,6 +3028,7 @@ class AmbilightGUI:
                 k: [round(v[0], 4), round(v[1], 4), round(v[2], 4)]
                 for k, v in self.live_kb_led_calibration.items()
             }
+            self.config["keyboard_pattern"] = self.live_kb_pattern
             self.config["autostart"] = self.auto_var.get()
             self.config["autorun"] = self.autorun_var.get()
             self.config["hotkey"] = self._hotkey_value
@@ -2870,6 +3155,13 @@ class AmbilightGUI:
             self.kb_led_fix_cb.config(text=self._t("kb_led_fix_cb"))
             self.kb_led_fix_strength_lbl.config(text=self._t("kb_led_fix_strength_label"))
             self.kb_led_fix_hint_lbl.config(text=self._t("kb_led_fix_hint"))
+
+            self.kb_pattern_lbl.config(text=self._t("kb_pattern_label"))
+            pat_labels = [self._t(f"kb_pattern_{k}") for k in KEYBOARD_PATTERN_KEYS]
+            self.kb_pattern_combo.config(values=pat_labels)
+            pat_idx = KEYBOARD_PATTERN_KEYS.index(self.live_kb_pattern) if self.live_kb_pattern in KEYBOARD_PATTERN_KEYS else 0
+            self.kb_pattern_combo.current(pat_idx)
+            self.kb_pattern_hint_lbl.config(text=self._t("kb_pattern_hint"))
 
             self.edge_cb.config(text=self._t("edges_cb"))
             self.edge_hint_lbl.config(text=self._t("edges_hint"))
@@ -3059,8 +3351,16 @@ class AmbilightGUI:
         )
         self.kb_led_fix_strength_entry.pack(side="left", ipady=3, ipadx=4)
         self.kb_led_fix_hint_lbl = ttk.Label(left_col, text="", style="SmallSub.TLabel", wraplength=350, justify="left")
-        self.kb_led_fix_hint_lbl.pack(anchor="w", pady=(0, 12))
+        self.kb_led_fix_hint_lbl.pack(anchor="w", pady=(0, 8))
         self._update_kb_fix_controls()
+
+        self.kb_pattern_lbl = ttk.Label(left_col, text="", style="Field.TLabel")
+        self.kb_pattern_lbl.pack(anchor="w", pady=(0, 4))
+        self.kb_pattern_combo = ttk.Combobox(left_col, state="readonly", width=36, font=("Segoe UI", 10))
+        self.kb_pattern_combo.pack(fill="x", pady=(0, 2))
+        self.kb_pattern_combo.bind("<<ComboboxSelected>>", self._on_setting_change)
+        self.kb_pattern_hint_lbl = ttk.Label(left_col, text="", style="SmallSub.TLabel", wraplength=350, justify="left")
+        self.kb_pattern_hint_lbl.pack(anchor="w", pady=(0, 12))
 
         # -- Checkboxes (RIGHT COLUMN)
         self.edge_var = tk.BooleanVar(value=self.config.get("edges", False))
@@ -3359,6 +3659,7 @@ class AmbilightGUI:
             keyboard_led_fix_strength=self.live_kb_led_fix_strength,
             keyboard_led_fix_device=self.live_kb_led_fix_device,
             keyboard_led_calibration=self.live_kb_led_calibration,
+            keyboard_pattern=self.live_kb_pattern,
         )
         recorder = None             # None: closed, False: failed to open
         prev_sent = None
@@ -3397,7 +3698,8 @@ class AmbilightGUI:
                 interval = 1.0 / current_fps
                 base_br = max(1, min(100, self.live_bright)) / 100.0
                 sender.set_sync(self.live_sync)
-                sender.set_keyboard_led_fix(self.live_kb_led_fix, self.live_kb_led_fix_strength)
+                sender.set_keyboard_led_fix(self.live_kb_led_fix, self.live_kb_led_fix_strength,
+                                            pattern=self.live_kb_pattern)
 
                 force_update = False
                 if force_cycles > 0:
@@ -3729,6 +4031,7 @@ _CLI_FLAGS = frozenset((
     "--brightness", "--smoothness", "--edges", "--skip-bars", "--wait",
     "--sync", "--no-sync",
     "--keyboard-led-fix", "--no-keyboard-led-fix", "--keyboard-led-fix-strength",
+    "--keyboard-pattern",
 ))
 
 

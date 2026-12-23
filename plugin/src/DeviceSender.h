@@ -21,6 +21,7 @@
 #include <string>
 #include <thread>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "DeviceScheduler.h"
@@ -44,13 +45,15 @@ struct KeyboardLedFixConfig
     int                         strength      = KEYBOARD_LED_FIX_STRENGTH_DEFAULT;
     std::string                 device_filter = "summoner";
     KeyboardLedCalibrationMap   calibration   = DefaultKeyboardLedCalibration();
+    KeyboardPattern             pattern       = KeyboardPattern::None;
 
     bool operator==(const KeyboardLedFixConfig& o) const
     {
         return enabled == o.enabled
             && strength == o.strength
             && device_filter == o.device_filter
-            && calibration == o.calibration;
+            && calibration == o.calibration
+            && pattern == o.pattern;
     }
 
     bool operator!=(const KeyboardLedFixConfig& o) const { return !(*this == o); }
@@ -81,6 +84,12 @@ public:
 
     void                    Send(const RGBi& rgb);
     void                    SetSync(bool sync);
+
+    /*-----------------------------------------------------*\
+    | Seconds between colours in sync mode, 0 when every    |
+    | device runs on its own pace                           |
+    \*-----------------------------------------------------*/
+    double                  SyncPeriod() const;
     void                    SetBrightness(double brightness);
     void                    SetKeyboardLedFix(const KeyboardLedFixConfig& config);
 
@@ -94,10 +103,18 @@ private:
         LedChannelGain gain;
     };
 
+    struct KeySlot
+    {
+        std::string    lower_name;
+        double         cx;
+        double         row;
+    };
+
     void                    Run();
     void                    Dispatch(const std::vector<SchedWrite>& writes, std::vector<SchedEntry*>& sent);
     int                     EnsureDirectModeLocked();
     void                    RebuildCalibrationLocked();
+    bool                    TakesLiveColorsLocked(RGBController* controller);
 
     mutable std::mutex      mutex;
     std::condition_variable cv;
@@ -107,6 +124,8 @@ private:
 
     KeyboardLedFixConfig    kb_fix;
     std::unordered_map<RGBController*, std::vector<LedOverride>> led_overrides;
+    std::unordered_map<RGBController*, std::vector<KeySlot>>     keyboard_layouts;
+    std::unordered_set<RGBController*>                           left_alone;
 
     SchedulerCore           core;
     std::thread             worker;

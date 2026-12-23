@@ -60,6 +60,11 @@ void AmbilightSettings::Clamp()
         kv.second.b = std::max(0.0, std::min(1.0, kv.second.b));
     }
 
+    if((int)keyboard_pattern < 0 || (int)keyboard_pattern >= (int)KeyboardPattern::Count)
+    {
+        keyboard_pattern = KeyboardPattern::None;
+    }
+
     schedule_start_h = std::max(0, std::min(23, schedule_start_h));
     schedule_start_m = std::max(0, std::min(59, schedule_start_m));
     schedule_stop_h  = std::max(0, std::min(23, schedule_stop_h));

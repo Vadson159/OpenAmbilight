@@ -1,5 +1,5 @@
 diff --git a/Controllers/KingstonFuryDRAMController/KingstonFuryDRAMController.cpp b/Controllers/KingstonFuryDRAMController/KingstonFuryDRAMController.cpp
-index f94f1bcc..012c0a94 100644
+index f94f1bcc..d7d8275f 100644
 --- a/Controllers/KingstonFuryDRAMController/KingstonFuryDRAMController.cpp
 +++ b/Controllers/KingstonFuryDRAMController/KingstonFuryDRAMController.cpp
 @@ -11,11 +11,76 @@
@@ -79,7 +79,96 @@ index f94f1bcc..012c0a94 100644
  KingstonFuryDRAMController::KingstonFuryDRAMController(i2c_smbus_interface* bus, unsigned char base_addr, std::vector<int> slots, std::string dev_name)
  {
      this->bus       = bus;
-@@ -320,14 +385,33 @@ void KingstonFuryDRAMController::SetLEDColors(std::vector<RGBColor> colors)
+@@ -154,6 +219,8 @@ bool KingstonFuryDRAMController::CachedWrite(int slot_idx, unsigned char reg, un
+     if(reg_cache[slot_idx].find(reg) == reg_cache[slot_idx].end() ||
+        reg_cache[slot_idx][reg] != val)
+     {
++        OpenTransaction();
++
+         if(SmbusWrite(slot_idx, reg, val))
+         {
+             reg_cache[slot_idx][reg] = val;
+@@ -174,6 +241,7 @@ bool KingstonFuryDRAMController::CachedWrite(int slot_idx, unsigned char reg, un
+ void KingstonFuryDRAMController::SendPreamble(bool /*synchronize*/)
+ {
+     SendBegin();
++    OpenTransaction();
+ 
+     for(std::size_t idx = 0; idx < slots.size(); idx++)
+     {
+@@ -213,26 +281,69 @@ void KingstonFuryDRAMController::SendPreamble(bool /*synchronize*/)
+     SendApply();
+ }
+ 
++/*---------------------------------------------------------*\
++| SendBegin only notes that a frame is starting. The begin  |
++| handshake goes out with the first register that differs   |
++| from what the modules already hold, and a frame that      |
++| changes nothing puts nothing on the bus at all.           |
++|                                                           |
++| Screen-sync clients repeat the last colour every second   |
++| for devices that go dark without it. These modules hold   |
++| their colour, so for them each repeat was four SMBus      |
++| writes, two 10 ms waits and a timer switch, once a second |
++| for as long as the picture stood still.                   |
++|                                                           |
++| If a handshake write failed, the next frame sends a full  |
++| handshake even when no register changed, so a lost        |
++| "apply" is still retried.                                 |
++\*---------------------------------------------------------*/
+ void KingstonFuryDRAMController::SendBegin()
+ {
++    begin_pending = true;
++
++    if(!handshake_ok)
++    {
++        OpenTransaction();
++    }
++}
++
++void KingstonFuryDRAMController::OpenTransaction()
++{
++    if(!begin_pending)
++    {
++        return;
++    }
++
++    begin_pending   = false;
++    handshake_ok    = true;
++    timer_boost.reset(new KingstonFuryTimerBoost());
++
+     for(std::size_t idx = 0; idx < slots.size(); idx++)
+     {
+         LOG_DEBUG("[%s] %02X beginning transaction",
+                   FURY_CONTROLLER_NAME, base_addr + slots[idx]);
+-        SmbusWrite((int)idx, FURY_REG_APPLY, FURY_BEGIN_TRNSFER);
++        handshake_ok = SmbusWrite((int)idx, FURY_REG_APPLY, FURY_BEGIN_TRNSFER) && handshake_ok;
+     }
+     std::this_thread::sleep_for(FURY_DELAY);
+ }
+ 
+ void KingstonFuryDRAMController::SendApply()
+ {
++    if(begin_pending)
++    {
++        begin_pending = false;
++        return;
++    }
++
+     for(std::size_t idx = 0; idx < slots.size(); idx++)
+     {
+         LOG_DEBUG("[%s] %02X ending transaction",
+                   FURY_CONTROLLER_NAME, base_addr + slots[idx]);
+-        SmbusWrite((int)idx, FURY_REG_APPLY, FURY_END_TRNSFER);
++        handshake_ok = SmbusWrite((int)idx, FURY_REG_APPLY, FURY_END_TRNSFER) && handshake_ok;
+     }
+     std::this_thread::sleep_for(FURY_DELAY);
++
++    timer_boost.reset();
+ }
+ 
+ void KingstonFuryDRAMController::SetMode(unsigned char val)
+@@ -320,14 +431,33 @@ void KingstonFuryDRAMController::SetLEDColors(std::vector<RGBColor> colors)
          return;
      }
  
@@ -118,7 +207,7 @@ index f94f1bcc..012c0a94 100644
          for(std::size_t slot_idx = 0; slot_idx < GetSlotCount(); slot_idx++)
          {
              RGBColor color      = colors[slot_idx * led_per_dimm + led_idx];
-@@ -335,14 +419,15 @@ void KingstonFuryDRAMController::SetLEDColors(std::vector<RGBColor> colors)
+@@ -335,14 +465,15 @@ void KingstonFuryDRAMController::SetLEDColors(std::vector<RGBColor> colors)
              unsigned char green = RGBGetGValue(color);
              unsigned char blue  = RGBGetBValue(color);
  
@@ -141,10 +230,18 @@ index f94f1bcc..012c0a94 100644
  }
  
 diff --git a/Controllers/KingstonFuryDRAMController/KingstonFuryDRAMController.h b/Controllers/KingstonFuryDRAMController/KingstonFuryDRAMController.h
-index 15e5154e..81ee009e 100644
+index 15e5154e..1f61c6fb 100644
 --- a/Controllers/KingstonFuryDRAMController/KingstonFuryDRAMController.h
 +++ b/Controllers/KingstonFuryDRAMController/KingstonFuryDRAMController.h
-@@ -121,6 +121,17 @@ enum
+@@ -14,6 +14,7 @@
+ 
+ #include <string>
+ #include <map>
++#include <memory>
+ #include <vector>
+ #include "i2c_smbus.h"
+ #include "RGBController.h"
+@@ -121,6 +122,17 @@ enum
      FURY_DIR_TOP_TO_BOTTOM            = 0x02,
  };
  
@@ -162,19 +259,26 @@ index 15e5154e..81ee009e 100644
  class KingstonFuryDRAMController
  {
  public:
-diff --git a/Controllers/KingstonFuryDRAMController/RGBController_KingstonFuryDRAM.cpp b/Controllers/KingstonFuryDRAMController/RGBController_KingstonFuryDRAM.cpp
-index 73c4e34f..b6e2db39 100644
---- a/Controllers/KingstonFuryDRAMController/RGBController_KingstonFuryDRAM.cpp
-+++ b/Controllers/KingstonFuryDRAMController/RGBController_KingstonFuryDRAM.cpp
-@@ -447,6 +447,8 @@ unsigned char RGBController_KingstonFuryDRAM::GetRealModeValue()
+@@ -150,10 +162,19 @@ private:
+     bool            CachedWrite(int slot_idx, unsigned char reg, unsigned char val);
+     bool            SmbusRead(int slot_idx, unsigned char reg, unsigned char *val);
+     bool            SmbusWrite(int slot_idx, unsigned char reg, unsigned char val);
++    void            OpenTransaction();
  
- void RGBController_KingstonFuryDRAM::DeviceUpdateLEDs()
- {
-+    KingstonFuryTimerBoost timer_boost;
+     i2c_smbus_interface*    bus;
+     std::vector<int>        slots;
+     unsigned char           base_addr;
+     std::string             name;
+     std::vector<std::map<unsigned char, unsigned char>> reg_cache;
 +
-     controller->SendBegin();
-     controller->SetMode(GetRealModeValue());
- 
++    /*-----------------------------------------------------*\
++    | A transaction is opened by the first register that    |
++    | really changes; see SendBegin()                       |
++    \*-----------------------------------------------------*/
++    bool                                    begin_pending   = false;
++    bool                                    handshake_ok    = false;
++    std::unique_ptr<KingstonFuryTimerBoost> timer_boost;
+ };
 diff --git a/Controllers/MSIMysticLightController/MSIMysticLight761Controller/MSIMysticLight761Controller.cpp b/Controllers/MSIMysticLightController/MSIMysticLight761Controller/MSIMysticLight761Controller.cpp
 index 54e0b51d..2b94712f 100644
 --- a/Controllers/MSIMysticLightController/MSIMysticLight761Controller/MSIMysticLight761Controller.cpp
@@ -556,7 +660,7 @@ index 59580afd..c8f2ebff 100644
 +    void KeepAliveLoop();
  };
 diff --git a/LogManager.cpp b/LogManager.cpp
-index 8542e07c..20955604 100644
+index 8542e07c..a265523f 100644
 --- a/LogManager.cpp
 +++ b/LogManager.cpp
 @@ -22,9 +22,11 @@ const char* LogManager::log_codes[] = {"FATAL:", "ERROR:", "Warning:", "Info:",
@@ -596,7 +700,34 @@ index 8542e07c..20955604 100644
              /*---------------------------------------------*\
              | "Log rotation": remove old log files          |
              | exceeding the current configured limit        |
-@@ -485,12 +503,18 @@ void LogManager::rotate_logs(const filesystem::path& folder, const filesystem::p
+@@ -330,10 +348,25 @@ void LogManager::clearMessages()
+ 
+ void LogManager::append(const char* filename, int line, unsigned int level, const char* fmt, ...)
+ {
++    std::lock_guard<std::recursive_mutex> grd(entry_mutex);
++
++    /*-----------------------------------------------------*\
++    | Nobody will see this message, so do not format it.    |
++    | Device drivers log every register they write; at the  |
++    | default level that was ~75 discarded messages, each   |
++    | an allocation and two printfs, per RAM frame. Until   |
++    | the log file is open the level is not final, and      |
++    | messages are kept for _flush() to decide.             |
++    \*-----------------------------------------------------*/
++    if(log_stream.is_open() && !log_console_enabled
++    && (level > loglevel) && (level > verbosity) && (level != LL_DIALOG))
++    {
++        return;
++    }
++
+     va_list va;
+     va_start(va, fmt);
+ 
+-    std::lock_guard<std::recursive_mutex> grd(entry_mutex);
+     _append(filename, line, level, fmt, va);
+ 
+     va_end(va);
+@@ -485,12 +518,18 @@ void LogManager::rotate_logs(const filesystem::path& folder, const filesystem::p
      | the one we're about to create for max_count <= 0 and  |
      | to prevent any possible errors in the above logic     |
      \*-----------------------------------------------------*/

@@ -176,6 +176,7 @@ static void FromJson(const QJsonObject& o, AmbilightSettings& s)
     s.keyboard_led_fix       = JsonBool(o, "keyboard_led_fix", d.keyboard_led_fix);
     s.keyboard_led_fix_strength = JsonInt(o, "keyboard_led_fix_strength", d.keyboard_led_fix_strength);
     s.keyboard_led_fix_device   = JsonString(o, "keyboard_led_fix_device", d.keyboard_led_fix_device);
+    s.keyboard_pattern          = KeyboardPatternFromCode(JsonString(o, "keyboard_pattern", KeyboardPatternCode(d.keyboard_pattern)));
 
     if(o.contains("keyboard_led_calibration") && o.value("keyboard_led_calibration").isObject())
     {
@@ -253,6 +254,7 @@ static QJsonObject ToJson(const AmbilightSettings& s)
     o["keyboard_led_fix"]          = s.keyboard_led_fix;
     o["keyboard_led_fix_strength"] = s.keyboard_led_fix_strength;
     o["keyboard_led_fix_device"]   = QString::fromStdString(s.keyboard_led_fix_device);
+    o["keyboard_pattern"]          = KeyboardPatternCode(s.keyboard_pattern);
 
     QJsonObject cal_obj;
     for(const auto& kv : s.keyboard_led_calibration)

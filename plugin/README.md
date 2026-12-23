@@ -41,11 +41,18 @@ old Python app must not be.
   (before: OpenRGB 43 MB + Python app 83 MB and 1.3–2.4%).
 - "Turn off with display" also covers Windows putting the display to sleep
   (GUID_CONSOLE_DISPLAY_STATE), not only the lock screen.
+- With "Sync all devices" on, the screen is captured 8 times per synced colour
+  (~29 FPS here) even if the refresh rate is set higher: the LEDs take ~3.6
+  colours/s, and the smoothing filter steps by elapsed time, so the result is
+  the same for half the capture CPU. A lower refresh rate is used as set.
+- A device switched to a built-in effect while Ambilight runs is left alone
+  until it is back in Direct mode. Writing to it would re-send the effect
+  several times a second, and the Roccat mouse stores effects in its flash.
 - The monitor can be changed while running; music mode retries a speaker
   that failed to open; the schedule fires once per day (a manual stop right
   after the start time is no longer undone two minutes later).
 - The direct-HID keyboard fallback is gone: OpenRGB drives the XPG Summoner.
-- Optional per-key **Compensate dim keyboard LEDs** fix under **Devices** (on by default for `"summoner"`, with a live `10–200%` strength slider and editable `keyboard_led_calibration` map in `Ambilight.json`).
+- Optional per-key **Compensate dim keyboard LEDs** fix under **Devices** (on by default for `"summoner"`, with a live `10–200%` strength slider and editable `keyboard_led_calibration` map in `Ambilight.json`), plus 9 live **Keyboard pattern** presets (adaptive Ambilight stripes and static striped/zoned/zero-red themes that keep `R = 0` on defective XPG Summoner keys).
 
 ## Files
 

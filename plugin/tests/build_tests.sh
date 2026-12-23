@@ -12,7 +12,7 @@ mkdir -p "$OUT"
 FLAGS="-std=c++17 -O2 -ffp-contract=off -Wall -Wextra -static -D_WIN32_WINNT=0x0A00 -DWINVER=0x0A00 -I$SRC"
 
 g++ $FLAGS colormath_cli.cpp  $SRC/ColorMath.cpp -o "$OUT/colormath_cli.exe"
-g++ $FLAGS test_scheduler.cpp $SRC/ColorMath.cpp $SRC/DeviceScheduler.cpp -o "$OUT/test_scheduler.exe"
+g++ $FLAGS test_scheduler.cpp $SRC/ColorMath.cpp $SRC/DeviceScheduler.cpp $SRC/KeyboardPatterns.cpp -o "$OUT/test_scheduler.exe"
 if [ -f test_capture.cpp ]; then
   g++ $FLAGS test_capture.cpp $SRC/ScreenGrabber.cpp $SRC/Monitors.cpp $SRC/ColorMath.cpp \
       -o "$OUT/test_capture.exe" -ld3d11 -ldxgi -lgdi32 -luser32 -lole32

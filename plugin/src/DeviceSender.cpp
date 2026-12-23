@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cctype>
 #include <chrono>
+#include <cmath>
 
 #include "Log.h"
 #include "RGBController.h"
@@ -67,6 +68,7 @@ void DeviceSender::SetControllers(const std::vector<RGBController*>& controllers
     std::lock_guard<std::mutex> lock(mutex);
 
     core.SetPlan(plan);
+    left_alone.clear();
     RebuildCalibrationLocked();
 
     if(running)
@@ -186,10 +188,30 @@ void DeviceSender::SetSync(bool sync)
     }
 }
 
+double DeviceSender::SyncPeriod() const
+{
+    std::lock_guard<std::mutex> lock(mutex);
+
+    return core.GetSync() ? core.FramePeriod() : 0.0;
+}
+
 void DeviceSender::SetBrightness(double brightness)
 {
     std::lock_guard<std::mutex> lock(mutex);
+
+    bool changed = std::fabs(core.GetBrightness() - brightness) > 1e-4;
     core.SetBrightness(brightness);
+
+    if(changed && kb_fix.pattern != KeyboardPattern::None)
+    {
+        core.ForceRefresh();
+
+        if(running)
+        {
+            wake = true;
+            cv.notify_one();
+        }
+    }
 }
 
 void DeviceSender::SetKeyboardLedFix(const KeyboardLedFixConfig& config)
@@ -215,11 +237,7 @@ void DeviceSender::SetKeyboardLedFix(const KeyboardLedFixConfig& config)
 void DeviceSender::RebuildCalibrationLocked()
 {
     led_overrides.clear();
-
-    if(kb_fix.calibration.empty())
-    {
-        return;
-    }
+    keyboard_layouts.clear();
 
     std::string filter_lower = LowerCopy(kb_fix.device_filter);
 
@@ -239,26 +257,89 @@ void DeviceSender::RebuildCalibrationLocked()
             continue;
         }
 
-        if(!filter_lower.empty() && LowerCopy(controller->name).find(filter_lower) == std::string::npos)
+        bool matches_filter = filter_lower.empty()
+                           || LowerCopy(controller->name).find(filter_lower) != std::string::npos;
+
+        if(matches_filter && !lowered_cal.empty())
         {
-            continue;
-        }
+            std::vector<LedOverride> list;
 
-        std::vector<LedOverride> list;
-
-        for(size_t led_idx = 0; led_idx < controller->leds.size(); led_idx++)
-        {
-            auto it = lowered_cal.find(LowerCopy(controller->leds[led_idx].name));
-
-            if(it != lowered_cal.end())
+            for(size_t led_idx = 0; led_idx < controller->leds.size(); led_idx++)
             {
-                list.push_back({ led_idx, it->second });
+                auto it = lowered_cal.find(LowerCopy(controller->leds[led_idx].name));
+
+                if(it != lowered_cal.end())
+                {
+                    list.push_back({ led_idx, it->second });
+                }
+            }
+
+            if(!list.empty())
+            {
+                led_overrides[controller] = std::move(list);
             }
         }
 
-        if(!list.empty())
+        bool is_keyboard = (controller->type == DEVICE_TYPE_KEYBOARD)
+                        || (!filter_lower.empty() && matches_filter);
+
+        if(is_keyboard && !controller->leds.empty())
         {
-            led_overrides[controller] = std::move(list);
+            std::unordered_map<unsigned int, std::pair<double, double>> matrix_coords;
+
+            for(const zone& z : controller->zones)
+            {
+                if(z.matrix_map != NULL && z.matrix_map->map != NULL
+                   && z.matrix_map->width > 0 && z.matrix_map->height > 0)
+                {
+                    unsigned int w = z.matrix_map->width;
+                    unsigned int h = z.matrix_map->height;
+
+                    for(unsigned int r = 0; r < h; r++)
+                    {
+                        for(unsigned int c = 0; c < w; c++)
+                        {
+                            unsigned int idx = z.matrix_map->map[r * w + c];
+
+                            if(idx != 0xFFFFFFFFu && idx < controller->leds.size())
+                            {
+                                double mx = (w > 1) ? ((double)c * 22.0 / (double)(w - 1)) : 0.0;
+                                double mr = (h > 1) ? ((double)r * 5.0  / (double)(h - 1)) : 0.0;
+                                matrix_coords[idx] = { mx, mr };
+                            }
+                        }
+                    }
+                }
+            }
+
+            std::vector<KeySlot> slots;
+            slots.reserve(controller->leds.size());
+
+            for(size_t led_idx = 0; led_idx < controller->leds.size(); led_idx++)
+            {
+                std::string lname = LowerCopy(controller->leds[led_idx].name);
+                double      cx    = 0.0;
+                double      row   = 2.5;
+
+                if(!LookupAnsiKeyCoord(lname, cx, row))
+                {
+                    auto mit = matrix_coords.find((unsigned int)led_idx);
+
+                    if(mit != matrix_coords.end())
+                    {
+                        cx  = mit->second.first;
+                        row = mit->second.second;
+                    }
+                    else if(controller->leds.size() > 1)
+                    {
+                        cx = (double)led_idx * 22.0 / (double)(controller->leds.size() - 1);
+                    }
+                }
+
+                slots.push_back({ std::move(lname), cx, row });
+            }
+
+            keyboard_layouts[controller] = std::move(slots);
         }
     }
 }
@@ -283,15 +364,87 @@ size_t DeviceSender::DeviceCount() const
 }
 
 /*---------------------------------------------------------*\
+| Whether the device is in a mode where a colour goes to    |
+| its LEDs and nowhere else.                                |
+|                                                           |
+|   Someone can switch a device to a built-in effect while  |
+|   Ambilight runs. UpdateLEDs() in such a mode re-sends    |
+|   the whole effect, and where the effect lives in the     |
+|   device's flash (the Roccat mouse: every mode but        |
+|   Direct) that is a flash write -- several per second     |
+|   wear out a chip rated for some 100,000 in a day. So     |
+|   leave the device alone until it is back in Direct.      |
+\*---------------------------------------------------------*/
+bool DeviceSender::TakesLiveColorsLocked(RGBController* controller)
+{
+    int  active = controller->active_mode;
+    bool live   = false;
+
+    if(active >= 0 && active < (int)controller->modes.size())
+    {
+        const mode& current = controller->modes[active];
+
+        live = current.color_mode == MODE_COLORS_PER_LED && !(current.flags & MODE_FLAG_AUTOMATIC_SAVE);
+    }
+
+    if(live)
+    {
+        if(left_alone.erase(controller) > 0)
+        {
+            Log("%s takes live colours again", controller->name.c_str());
+        }
+    }
+    else if(left_alone.insert(controller).second)
+    {
+        Log("%s was switched to a built-in effect: leaving it alone until it is back in Direct mode",
+            controller->name.c_str());
+    }
+
+    return live;
+}
+
+/*---------------------------------------------------------*\
 | Called by SchedulerCore::Tick(), so with the mutex held   |
 \*---------------------------------------------------------*/
 void DeviceSender::Dispatch(const std::vector<SchedWrite>& writes, std::vector<SchedEntry*>& sent)
 {
+    double br = core.GetBrightness();
+
     for(const SchedWrite& write : writes)
     {
         RGBController* controller = (RGBController*)write.first->target;
 
-        controller->SetAllLEDs(ToRGBColor(write.second.r, write.second.g, write.second.b));
+        if(!TakesLiveColorsLocked(controller))
+        {
+            /*---------------------------------------------*\
+            | Counts as written, or the scheduler would     |
+            | retry it every 5 ms                           |
+            \*---------------------------------------------*/
+            sent.push_back(write.first);
+            continue;
+        }
+
+        auto           layout_it  = (kb_fix.pattern != KeyboardPattern::None)
+                                  ? keyboard_layouts.find(controller)
+                                  : keyboard_layouts.end();
+
+        if(layout_it != keyboard_layouts.end())
+        {
+            const std::vector<KeySlot>& slots = layout_it->second;
+            size_t                      count = std::min(slots.size(), controller->colors.size());
+
+            for(size_t i = 0; i < count; i++)
+            {
+                RGBi c = EvaluateKeyboardPattern(kb_fix.pattern, slots[i].lower_name,
+                                                 slots[i].cx, slots[i].row,
+                                                 write.second, br);
+                controller->colors[i] = ToRGBColor(c.r, c.g, c.b);
+            }
+        }
+        else
+        {
+            controller->SetAllLEDs(ToRGBColor(write.second.r, write.second.g, write.second.b));
+        }
 
         if(kb_fix.enabled)
         {
@@ -303,7 +456,9 @@ void DeviceSender::Dispatch(const std::vector<SchedWrite>& writes, std::vector<S
                 {
                     if(ov.index < controller->colors.size())
                     {
-                        RGBi adj = CompensateLedColor(write.second, ov.gain, kb_fix.strength);
+                        RGBColor cur = controller->colors[ov.index];
+                        RGBi     src = { (int)RGBGetRValue(cur), (int)RGBGetGValue(cur), (int)RGBGetBValue(cur) };
+                        RGBi     adj = CompensateLedColor(src, ov.gain, kb_fix.strength);
 
                         controller->colors[ov.index] = ToRGBColor(adj.r, adj.g, adj.b);
                     }

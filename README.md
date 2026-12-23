@@ -41,6 +41,7 @@ If individual keys on your keyboard have weakened/dimmed R, G, or B sub-LEDs (ca
 * Enabled by default with the XPG Summoner dim-red preset (`F3`, `F4`, `4`, `5`, `R`, `T`, `G`, `B`, `I`), scoped to devices whose name contains `"summoner"`.
 * Uncheck **Compensate dim keyboard LEDs** in the UI (or pass `--no-keyboard-led-fix` in CLI) on healthy keyboards.
 * Use the **Compensation strength** (`10–200%`) slider to fine-tune live, or edit `keyboard_led_fix_device` and `keyboard_led_calibration` (`"Key: ...": [r, g, b]`) in `Ambilight.json` / `config.json` for any OpenRGB keyboard (`0.01..0.99` balances a dimmed channel; `0.0` substitutes a dead channel's missing brightness into working channels so keys stay bright even on pure red/orange).
+* **Keyboard pattern presets** (optional, default `Off`): choose from 9 striped, split, gaming-zone, and zero-red presets under **Devices → Keyboard pattern** (or `--keyboard-pattern <id>` in CLI) — including live adaptive Ambilight + Cyan/Ocean stripes where every defective XPG Summoner key (`F3`, `F4`, `4`, `5`, `R`, `T`, `G`, `B`, `I`) strictly receives `R = 0` so the hardware defect is invisible while other devices keep running live Ambilight. Matching static OpenRGB `.orp` profiles are also in `OpenRGB-patched/config/` (regenerable via `tools/generate_keyboard_presets.py`).
 
 ## Requirements
 * **OS**: Windows 10/11
@@ -85,6 +86,7 @@ python Ambilight.pyw --width 1920    # monitor width hint
 python Ambilight.pyw --brightness 70 # cap brightness at 70%
 python Ambilight.pyw --no-sync          # independent device updates
 python Ambilight.pyw --no-keyboard-led-fix # disable per-key keyboard LED fix
+python Ambilight.pyw --keyboard-pattern diagonal_ambi # striped/zoned keyboard preset
 python Ambilight.pyw --lang ru          # interface language (auto, en, ru)
 python Ambilight.pyw --test          # test colors
 python Ambilight.pyw --list          # list devices

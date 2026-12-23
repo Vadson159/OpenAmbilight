@@ -2,7 +2,7 @@
     "algo": "Dominant",
     "audio": false,
     "bars": false,
-    "black_threshold": 21,
+    "black_threshold": 16,
     "brightness": 100,
     "display_sync": true,
     "edges": false,
@@ -10,6 +10,57 @@
     "gamma": false,
     "hdr": false,
     "hotkey": "ctrl+alt+a",
+    "keyboard_led_calibration": {
+        "Key: 4": [
+            0,
+            1,
+            1
+        ],
+        "Key: 5": [
+            0,
+            1,
+            1
+        ],
+        "Key: B": [
+            0,
+            1,
+            1
+        ],
+        "Key: F3": [
+            0,
+            1,
+            1
+        ],
+        "Key: F4": [
+            0,
+            1,
+            1
+        ],
+        "Key: G": [
+            0,
+            1,
+            1
+        ],
+        "Key: I": [
+            0.55,
+            1,
+            1
+        ],
+        "Key: R": [
+            0,
+            1,
+            1
+        ],
+        "Key: T": [
+            0,
+            1,
+            1
+        ]
+    },
+    "keyboard_led_fix": true,
+    "keyboard_led_fix_device": "summoner",
+    "keyboard_led_fix_strength": 100,
+    "keyboard_pattern": "diagonal_ambi",
     "language": "auto",
     "min_brightness": 0,
     "monitor": 1,

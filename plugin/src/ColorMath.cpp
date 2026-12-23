@@ -549,6 +549,17 @@ void LoopRest(int idle_streak, double interval, double elapsed, bool still, doub
     }
 }
 
+double CaptureInterval(double nominal, double sync_period)
+{
+    /*-----------------------------------------------------*\
+    | Never slower than the deep-idle poll, however slow    |
+    | the devices are                                       |
+    \*-----------------------------------------------------*/
+    double enough = std::min(sync_period / CAPTURES_PER_SYNC, DEEP_IDLE_INTERVAL);
+
+    return std::max(nominal, enough);
+}
+
 static double EffectiveChannelGain(double gain, int strength)
 {
     double clamped = std::max(0.0, std::min(1.0, gain));

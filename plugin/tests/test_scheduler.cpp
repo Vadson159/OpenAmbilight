@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "DeviceScheduler.h"
+#include "KeyboardPatterns.h"
 
 using namespace ambi;
 
@@ -366,6 +367,102 @@ static void test_compensate_led_color()
     CHECK(CompensateLedColor(C(255, 0, 0),     dead_red, 50)  == C(255, 128, 128));
 }
 
+static void test_keyboard_patterns_hide_defect_keys()
+{
+    /* Code round-trip for every pattern. */
+    for(int p = 0; p < (int)KeyboardPattern::Count; p++)
+    {
+        KeyboardPattern pat = (KeyboardPattern)p;
+        CHECK(KeyboardPatternFromCode(KeyboardPatternCode(pat)) == pat);
+    }
+    CHECK(KeyboardPatternFromCode("unknown_pattern") == KeyboardPattern::None);
+
+    const char* protected_keys[] = {
+        "Key: F3", "Key: F4", "Key: 4", "Key: 5",
+        "Key: R",  "Key: T",  "Key: G", "Key: B", "Key: I",
+    };
+    const RGBi inputs[] = {
+        C(255, 0, 0), C(255, 255, 255), C(255, 128, 0),
+        C(255, 0, 200), C(0, 255, 0), C(0, 0, 255), C(0, 0, 0),
+    };
+
+    /* Every active pattern must keep R == 0 and stay bright on all 9 affected keys. */
+    for(int p = 1; p < (int)KeyboardPattern::Count; p++)
+    {
+        KeyboardPattern pat = (KeyboardPattern)p;
+
+        for(const char* key : protected_keys)
+        {
+            double cx = 0.0, row = 0.0;
+            CHECK(LookupAnsiKeyCoord(key, cx, row));
+
+            for(const RGBi& inp : inputs)
+            {
+                RGBi out = EvaluateKeyboardPattern(pat, key, cx, row, inp, 1.0);
+                CHECK(out.r == 0);
+                if(inp == C(0, 0, 0))
+                {
+                    CHECK(out == C(0, 0, 0));
+                }
+                else
+                {
+                    CHECK(std::max(out.g, out.b) >= 95);
+                }
+            }
+        }
+    }
+
+    /* Healthy stripe keys follow live Ambilight input on adaptive patterns. */
+    double cx_w = 0.0, row_w = 0.0;
+    CHECK(LookupAnsiKeyCoord("Key: W", cx_w, row_w));
+    CHECK(EvaluateKeyboardPattern(KeyboardPattern::DiagonalAmbi, "Key: W", cx_w, row_w, C(255, 60, 10), 1.0) == C(255, 60, 10));
+    CHECK(EvaluateKeyboardPattern(KeyboardPattern::VerticalAmbi, "Key: W", cx_w, row_w, C(255, 60, 10), 1.0) == C(255, 60, 10));
+
+    /* Static patterns scale with brightness. */
+    RGBi full = EvaluateKeyboardPattern(KeyboardPattern::WhiteCyanStripes, "Key: W", cx_w, row_w, C(255, 255, 255), 1.0);
+    RGBi half = EvaluateKeyboardPattern(KeyboardPattern::WhiteCyanStripes, "Key: W", cx_w, row_w, C(255, 255, 255), 0.5);
+    CHECK(full == C(255, 255, 255));
+    CHECK(half == C(128, 128, 128));
+}
+
+static void test_capture_rate_follows_synced_devices()
+{
+    /* This PC: the MSI board's 185 ms x 1.5 = 277.5 ms between colours. */
+    const double period = 0.2775;
+
+    CHECK(AlmostEqual(CaptureInterval(1.0 / 60.0, period), period / 8));
+
+    /* A lower FPS set by the user wins; so does any FPS without sync. */
+    CHECK(AlmostEqual(CaptureInterval(1.0 / 20.0, period), 1.0 / 20.0));
+    CHECK(AlmostEqual(CaptureInterval(1.0 / 60.0, 0.0), 1.0 / 60.0));
+
+    /* Fast devices do not raise it, slow ones do not push it past the idle poll. */
+    CHECK(AlmostEqual(CaptureInterval(1.0 / 60.0, 0.003), 1.0 / 60.0));
+    CHECK(AlmostEqual(CaptureInterval(1.0 / 60.0, 5.0), DEEP_IDLE_INTERVAL));
+
+    /* The colour the LEDs get is the same to within the 3-step send threshold: ease a
+       black-to-white cut at both rates and compare at every synced update. */
+    for(int smoothness : { 1, 30, 55, 100 })
+    {
+        double fast = 0.0, slow = 0.0, t_fast = 0.0, t_slow = 0.0, worst = 0.0;
+
+        for(int update = 1; update <= 20; update++)
+        {
+            double at = update * period;
+
+            for(double dt = 1.0 / 60.0; t_fast + dt <= at + 1e-9; t_fast += dt) { fast += (255.0 - fast) * SmoothAlpha(smoothness, dt); }
+            for(double dt = period / 8; t_slow + dt <= at + 1e-9; t_slow += dt) { slow += (255.0 - slow) * SmoothAlpha(smoothness, dt); }
+
+            /* what is left of the 60 FPS step at this instant */
+            double fast_now = fast + (255.0 - fast) * (at - t_fast > 1e-9 ? SmoothAlpha(smoothness, at - t_fast) : 0.0);
+
+            worst = std::max(worst, std::fabs(fast_now - slow));
+        }
+
+        CHECK(worst < 3.0);
+    }
+}
+
 int main()
 {
     struct { const char* name; std::function<void()> fn; } tests[] =
@@ -383,6 +480,8 @@ int main()
         { "new_plan_keeps_color_and_resends",                           test_new_plan_keeps_color_and_resends },
         { "force_refresh_resends_same_color",                           test_force_refresh_resends_same_color },
         { "compensate_led_color",                                       test_compensate_led_color },
+        { "keyboard_patterns_hide_defect_keys",                         test_keyboard_patterns_hide_defect_keys },
+        { "capture_rate_follows_synced_devices",                        test_capture_rate_follows_synced_devices },
     };
 
     for(auto& test : tests)

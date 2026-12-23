@@ -49,6 +49,7 @@ HEADERS +=                                                                      
     src/DeviceSender.h                                                                          \
     src/DisplayPower.h                                                                          \
     src/GlobalHotkey.h                                                                          \
+    src/KeyboardPatterns.h                                                                      \
     src/Log.h                                                                                   \
     src/Monitors.h                                                                              \
     src/ScreenGrabber.h                                                                         \
@@ -65,6 +66,7 @@ SOURCES +=                                                                      
     src/DeviceSender.cpp                                                                        \
     src/DisplayPower.cpp                                                                        \
     src/GlobalHotkey.cpp                                                                        \
+    src/KeyboardPatterns.cpp                                                                    \
     src/Log.cpp                                                                                 \
     src/Monitors.cpp                                                                            \
     src/ScreenGrabber.cpp                                                                       \

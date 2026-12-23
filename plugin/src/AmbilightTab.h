@@ -146,6 +146,9 @@ private:
     QSlider*            keyboard_led_fix_strength_slider;
     QSpinBox*           keyboard_led_fix_strength;
     QLabel*             keyboard_led_fix_hint;
+    QLabel*             keyboard_pattern_label;
+    QComboBox*          keyboard_pattern;
+    QLabel*             keyboard_pattern_hint;
     QLabel*             devices;
 
     QGroupBox*          behaviour_box;

@@ -17,6 +17,7 @@
 #include <string>
 
 #include "ColorMath.h"
+#include "KeyboardPatterns.h"
 
 namespace ambi
 {
@@ -72,6 +73,7 @@ struct AmbilightSettings
     int                         keyboard_led_fix_strength   = KEYBOARD_LED_FIX_STRENGTH_DEFAULT;
     std::string                 keyboard_led_fix_device     = "summoner";
     KeyboardLedCalibrationMap   keyboard_led_calibration    = DefaultKeyboardLedCalibration();
+    KeyboardPattern             keyboard_pattern            = KeyboardPattern::None;
     bool                        display_sync                = true;
     bool         audio                  = false;
     std::string  hotkey                 = "ctrl+alt+a";

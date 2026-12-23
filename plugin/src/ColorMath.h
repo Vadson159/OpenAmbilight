@@ -194,6 +194,21 @@ double SmoothSettleMs(int smoothness);
 void LoopRest(int idle_streak, double interval, double elapsed, bool still, double& sleep, double& wait);
 
 /*---------------------------------------------------------*\
+| Seconds between captures while the colour is moving.      |
+|                                                           |
+|   `nominal` is what the user asked for (1 / FPS). In sync |
+|   mode every device waits for the slowest, so the LEDs    |
+|   take one colour per `sync_period` and captures in       |
+|   between only feed the smoothing filter. That filter     |
+|   steps by elapsed time, so CAPTURES_PER_SYNC of them     |
+|   give the same curve as 60 per second would.             |
+|   sync_period 0: devices run on their own pace, no limit. |
+\*---------------------------------------------------------*/
+constexpr int CAPTURES_PER_SYNC = 8;
+
+double CaptureInterval(double nominal, double sync_period);
+
+/*---------------------------------------------------------*\
 | Python's int(x) for the values used here (truncation)     |
 \*---------------------------------------------------------*/
 inline int PyInt(double x) { return (int)x; }

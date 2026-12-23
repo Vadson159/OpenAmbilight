@@ -233,6 +233,76 @@ class ColorSenderTests(unittest.TestCase):
         # Slot 24 remains full white.
         self.assertEqual(reports[0][102:106], bytes((engine.DEFAULT_BRIGHTNESS, 255, 255, 255)))
 
+    def test_keyboard_patterns_hide_all_defective_keys(self):
+        protected = (
+            "Key: F3", "Key: F4", "Key: 4", "Key: 5",
+            "Key: R", "Key: T", "Key: G", "Key: B", "Key: I",
+        )
+        inputs = (
+            (255, 0, 0), (255, 255, 255), (255, 128, 0),
+            (255, 0, 200), (0, 255, 0), (0, 0, 255), (0, 0, 0),
+        )
+        for pat in engine.KEYBOARD_PATTERN_KEYS:
+            if pat == "none":
+                continue
+            for key in protected:
+                cx, row = engine.ANSI_KEY_COORDS[key.lower()]
+                for inp in inputs:
+                    r, g, b = engine.evaluate_keyboard_pattern(pat, key, cx, row, inp, 1.0)
+                    self.assertEqual(r, 0, f"{pat} on {key} with {inp} returned {(r, g, b)}")
+                    if inp == (0, 0, 0):
+                        self.assertEqual((r, g, b), (0, 0, 0))
+                    else:
+                        self.assertGreaterEqual(max(g, b), 95, f"{pat} dim on {key}: {(r, g, b)}")
+
+        # Healthy stripe key tracks live Ambilight input on adaptive patterns.
+        cx_w, row_w = engine.ANSI_KEY_COORDS["key: w"]
+        self.assertEqual(
+            engine.evaluate_keyboard_pattern("diagonal_ambi", "Key: W", cx_w, row_w, (255, 60, 10), 1.0),
+            (255, 60, 10),
+        )
+        self.assertEqual(
+            engine.evaluate_keyboard_pattern("white_cyan_stripes", "Key: W", cx_w, row_w, (255, 255, 255), 0.5),
+            (128, 128, 128),
+        )
+
+    def test_keyboard_pattern_applies_only_to_keyboard_and_switches_live(self):
+        kb = SimpleNamespace(
+            id=3,
+            name="XPG Summoner Gaming Keyboard",
+            type=SimpleNamespace(name="KEYBOARD"),
+            leds=[SimpleNamespace(name="Key: W"), SimpleNamespace(name="Key: F3")],
+        )
+        mouse = SimpleNamespace(
+            id=2,
+            name="Roccat Burst Pro",
+            type=SimpleNamespace(name="MOUSE"),
+            leds=[SimpleNamespace(name="Logo")],
+        )
+        packets = []
+        client = SimpleNamespace(comms=SimpleNamespace(
+            lock=engine.threading.Lock(), sock=SimpleNamespace(sendall=packets.append)))
+        with patch.object(engine.threading, "Thread"):
+            sender = engine.AsyncColorSender(
+                client, [kb, mouse], 1.0, sync=False,
+                keyboard_led_fix=True,
+                keyboard_pattern="diagonal_ambi",
+            )
+        sender._latest = (10.0, (255, 40, 10))
+        sender._tick(10.0)
+        self.assertEqual(len(packets), 1)
+        # Keyboard LED 0 (W, warm stripe) gets live Ambilight (255, 40, 10);
+        # Keyboard LED 1 (F3, cool stripe) gets R == 0 adaptive cyan (0, 245, 255).
+        self.assertEqual(packets[0][22:30], bytes((255, 40, 10, 0, 0, 245, 255, 0)))
+        # Mouse remains uniform Ambilight (255, 40, 10).
+        self.assertEqual(packets[0][30 + 22:30 + 26], bytes((255, 40, 10, 0)))
+
+        # Switching pattern live to white_cyan_stripes forces immediate refresh.
+        sender.set_keyboard_led_fix(True, pattern="white_cyan_stripes")
+        sender._tick(10.5)
+        self.assertEqual(len(packets), 2)
+        self.assertEqual(packets[1][22:30], bytes((255, 255, 255, 0, 0, 240, 255, 0)))
+
 
 if __name__ == "__main__":
     unittest.main()

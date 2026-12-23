@@ -378,6 +378,20 @@ AmbilightTab::AmbilightTab(AmbilightPlugin* owner, QWidget* parent) : QWidget(pa
     keyboard_led_fix_hint = Hint("");
     devices_layout->addWidget(keyboard_led_fix_hint);
 
+    QHBoxLayout* kb_pattern_row = new QHBoxLayout();
+    keyboard_pattern_label = new QLabel();
+    keyboard_pattern       = new QComboBox();
+    for(int i = 0; i < (int)KeyboardPattern::Count; i++)
+    {
+        keyboard_pattern->addItem("");
+    }
+    kb_pattern_row->addWidget(keyboard_pattern_label);
+    kb_pattern_row->addWidget(keyboard_pattern, 1);
+    devices_layout->addLayout(kb_pattern_row);
+
+    keyboard_pattern_hint = Hint("");
+    devices_layout->addWidget(keyboard_pattern_hint);
+
     devices = new QLabel();
     devices->setWordWrap(true);
     devices->setTextFormat(Qt::RichText);
@@ -463,6 +477,7 @@ AmbilightTab::AmbilightTab(AmbilightPlugin* owner, QWidget* parent) : QWidget(pa
 
     connect(language, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &AmbilightTab::OnLanguageChosen);
     connect(algo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &AmbilightTab::OnEdited);
+    connect(keyboard_pattern, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &AmbilightTab::OnEdited);
     connect(monitor, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &AmbilightTab::OnMonitorChosen);
     connect(schedule_start_time, &QTimeEdit::timeChanged, this, &AmbilightTab::OnEdited);
     connect(schedule_stop_time, &QTimeEdit::timeChanged, this, &AmbilightTab::OnEdited);
@@ -547,9 +562,11 @@ void AmbilightTab::RetranslateUi()
     fps_label->setText(Tr("Refresh rate", "Частота"));
     fps->setSuffix(Tr(" FPS", " кадр/с"));
     fps_hint->setText(Tr("How many times per second the screen is analysed. With \"Sync all devices\" the "
-                         "LEDs follow the slowest device (~3.6 updates/s here), so 20–30 looks the same.",
+                         "LEDs follow the slowest device (~3.6 updates/s here), so about 29 FPS is used even "
+                         "if more is set.",
                          "Сколько раз в секунду анализируется экран. С синхронизацией устройств подсветка "
-                         "следует за самым медленным (~3,6 обновления/с здесь), так что 20–30 выглядит так же."));
+                         "следует за самым медленным (~3,6 обновления/с здесь), поэтому используется около "
+                         "29 кадр/с, даже если задано больше."));
     algo_label->setText(Tr("Algorithm", "Алгоритм"));
     algo->setItemText(0, Tr("Dominant", "Доминирующий цвет"));
     algo->setItemText(1, Tr("Average", "Средний цвет"));
@@ -589,6 +606,23 @@ void AmbilightTab::RetranslateUi()
                                       "выравнивает тусклый красный на I и замещает пропавший красный на F3, F4, 4, 5, "
                                       "R, T, G, B рабочими каналами, чтобы клавиши всегда светились ярко; настраивается "
                                       "в Ambilight.json). Отключите на исправной клавиатуре."));
+    keyboard_pattern_label->setText(Tr("Keyboard pattern", "Узор клавиатуры"));
+    keyboard_pattern->setItemText((int)KeyboardPattern::None,             Tr("Off (uniform Ambilight)", "Выкл (обычный Ambilight)"));
+    keyboard_pattern->setItemText((int)KeyboardPattern::DiagonalAmbi,     Tr("Diagonal stripes (Ambilight + cyan)", "Диагональные полосы (Ambilight + голубой)"));
+    keyboard_pattern->setItemText((int)KeyboardPattern::VerticalAmbi,     Tr("Vertical stripes (Ambilight + ocean)", "Вертикальные полосы (Ambilight + океан)"));
+    keyboard_pattern->setItemText((int)KeyboardPattern::WhiteCyanStripes, Tr("Ice & Snow stripes (white + cyan)", "Бело-голубые полосы"));
+    keyboard_pattern->setItemText((int)KeyboardPattern::CyberpunkStripes, Tr("Cyberpunk stripes (magenta + cyan)", "Киберпанк-полосы (маджента + циан)"));
+    keyboard_pattern->setItemText((int)KeyboardPattern::Synthwave,        Tr("Synthwave stripes (4 colours)", "Синтвейв-полосы (4 цвета)"));
+    keyboard_pattern->setItemText((int)KeyboardPattern::IceFire,          Tr("Fire & Ice split (diagonal)", "Огонь и лёд (диагональный разлом)"));
+    keyboard_pattern->setItemText((int)KeyboardPattern::GamingZones,      Tr("Gaming zones (WASD + mint/blue)", "Игровые зоны (WASD + мята/синий)"));
+    keyboard_pattern->setItemText((int)KeyboardPattern::OceanAurora,      Tr("Ocean Aurora (no red)", "Северное сияние (без красного)"));
+    keyboard_pattern->setItemText((int)KeyboardPattern::MatrixRain,       Tr("Matrix rain (no red)", "Дождь Матрицы (без красного)"));
+    keyboard_pattern_hint->setText(Tr("Applies a striped or zoned colour pattern on the keyboard with R=0 on "
+                                      "defective XPG Summoner keys (F3, F4, 4, 5, R, T, G, B, I) so the defect "
+                                      "disappears. Other devices continue running live Ambilight.",
+                                      "Накладывает полосы или зоны на клавиатуру с R=0 на проблемных клавишах "
+                                      "XPG Summoner (F3, F4, 4, 5, R, T, G, B, I), полностью скрывая дефект. "
+                                      "Остальные устройства продолжают работать в режиме Ambilight."));
 
     behaviour_box->setTitle(Tr("Behaviour", "Поведение"));
     start_on_launch->setText(Tr("Start Ambilight when OpenRGB starts", "Включать Ambilight при запуске OpenRGB"));
@@ -689,6 +723,7 @@ void AmbilightTab::RefreshSettings()
     sync_devices->setChecked(s.sync_devices);
     keyboard_led_fix->setChecked(s.keyboard_led_fix);
     keyboard_led_fix_strength->setValue(s.keyboard_led_fix_strength);
+    keyboard_pattern->setCurrentIndex((int)s.keyboard_pattern);
     UpdateKeyboardFixControls();
 
     start_on_launch->setChecked(s.start_on_launch);
@@ -886,6 +921,7 @@ void AmbilightTab::OnEdited()
         s.sync_devices              = sync_devices->isChecked();
         s.keyboard_led_fix          = keyboard_led_fix->isChecked();
         s.keyboard_led_fix_strength = keyboard_led_fix_strength->value();
+        s.keyboard_pattern          = (KeyboardPattern)keyboard_pattern->currentIndex();
 
         s.start_on_launch        = start_on_launch->isChecked();
         s.display_sync           = display_sync->isChecked();

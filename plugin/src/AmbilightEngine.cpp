@@ -102,6 +102,7 @@ static KeyboardLedFixConfig MakeKeyboardLedFix(const AmbilightSettings& s)
     cfg.strength      = s.keyboard_led_fix_strength;
     cfg.device_filter = s.keyboard_led_fix_device;
     cfg.calibration   = s.keyboard_led_calibration;
+    cfg.pattern       = s.keyboard_pattern;
 
     return cfg;
 }
@@ -289,6 +290,7 @@ void AmbilightEngine::Run()
         bool            has_frame_time  = false;
         double          last_frame_time = 0.0;
         double          current_fps     = std::max(1, s.fps);
+        double          logged_interval = 0.0;
         State           shown           = Starting;
         std::string     shown_backend;
 
@@ -334,10 +336,23 @@ void AmbilightEngine::Run()
                 current_fps = s.fps;
             }
 
-            const double interval = 1.0 / current_fps;
             const double base_br  = std::max(1, std::min(100, s.brightness)) / 100.0;
 
             sender->SetSync(s.sync_devices);
+
+            const double nominal  = 1.0 / current_fps;
+            const double interval = CaptureInterval(nominal, sender->SyncPeriod());
+
+            if(interval != logged_interval)
+            {
+                logged_interval = interval;
+
+                if(interval > nominal)
+                {
+                    Log("Synced devices take %.1f colours/s: capturing at %.0f FPS instead of %.0f",
+                        1.0 / sender->SyncPeriod(), 1.0 / interval, current_fps);
+                }
+            }
 
             bool force_update = false;
 
@@ -727,7 +742,12 @@ void AmbilightEngine::Run()
             double elapsed = NowSeconds() - t0;
             double sleep;
 
-            LoopRest(idle_streak, interval, elapsed, still, sleep, wait);
+            /*---------------------------------------------*\
+            | The idle rest stays what it is at the user's  |
+            | own FPS, so a still screen wakes as fast as   |
+            | ever                                          |
+            \*---------------------------------------------*/
+            LoopRest(idle_streak, idle_streak >= IDLE_STREAK_LIMIT ? nominal : interval, elapsed, still, sleep, wait);
 
             if(sleep > 0.0)
             {
