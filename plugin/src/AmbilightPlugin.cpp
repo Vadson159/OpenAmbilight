@@ -50,7 +50,7 @@
 
 using namespace ambi;
 
-static const char PLUGIN_VERSION[] = "1.0.0";
+static const char PLUGIN_VERSION[] = "1.1.0";
 
 /*---------------------------------------------------------*\
 | The old app's icon: a dark disc with a pink centre        |
